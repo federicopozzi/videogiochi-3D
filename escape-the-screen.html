@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <title>Escape the Screen</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #030a03;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      font-family: 'Courier New', monospace;
+      overflow: hidden;
+    }
+    #wrapper {
+      position: relative;
+      display: inline-block;
+    }
+    #gameCanvas {
+      display: block;
+      border: 2px solid #1a5c1a;
+      box-shadow:
+        0 0 20px #0d3a0d,
+        0 0 60px #0a280a,
+        inset 0 0 30px rgba(0,0,0,0.5);
+    }
+    #scanline {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      background: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 3px,
+        rgba(0,0,0,0.07) 3px,
+        rgba(0,0,0,0.07) 4px
+      );
+      pointer-events: none;
+      border-radius: 1px;
+    }
+    #subtitle {
+      color: #1a5c1a;
+      font-size: 11px;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      margin-top: 10px;
+      opacity: 0.7;
+    }
+  </style>
+</head>
+<body>
+  <div id="wrapper">
+    <canvas id="gameCanvas" width="600" height="400"></canvas>
+    <div id="scanline"></div>
+  </div>
+  <div id="subtitle">PIXEL · IL TUO ALLEATO CONTRO LA DIPENDENZA DIGITALE</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const W = 600, H = 400;
+
+// ─── PALETTE ───────────────────────────────────────────────────
+const C = {
+  bg:       '#050f05',
+  grid:     '#0c1f0c',
+  dark1:    '#0d2a0d',
+  dark2:    '#1a4d1a',
+  mid:      '#2d8c2d',
+  main:     '#4caf50',
+  light:    '#76c442',
+  bright:   '#a8e063',
+  white:    '#e0f8e0',
+};
+
+// ─── STATE ─────────────────────────────────────────────────────
+let gameState = 'menu'; // menu | playing | gameover
+let score = 0;
+let highScore = parseFloat(localStorage.getItem('ets_hs') || '0');
+let lives = 5;
+let startTime = 0;
+let gameTime = 0;
+let frame = 0;
+let screenShake = 0;
+let shakeX = 0, shakeY = 0;
+
+// ─── AIRPLANE MODE ─────────────────────────────────────────────
+let planeActive  = false;
+let planeDur     = 0;
+const PLANE_DUR  = 360;   // 6s
+let planeCool    = 0;
+const PLANE_COOL = 1800;  // 30s
+
+// ─── CALM BOOST ────────────────────────────────────────────────
+let calmActive = false;
+let calmDur    = 0;
+const CALM_DUR = 360; // 6s
+
+// ─── PIXEL ─────────────────────────────────────────────────────
+const px = {
+  x: 100, y: H / 2, r: 18,
+  vy: 0,
+  gravity: 0.30,
+  flapPow: -7,
+  shield: false,
+  shieldTimer: 0,
+  invincible: false,
+  invTimer: 0,
+
+  reset() {
+    this.y = H / 2; this.vy = 0;
+    this.shield = false; this.shieldTimer = 0;
+    this.invincible = false; this.invTimer = 0;
+  },
+
+  flap() {
+    this.vy = planeActive ? this.flapPow * 0.5 : this.flapPow;
+  },
+
+  update() {
+    const grav = planeActive ? this.gravity * 0.08 : this.gravity;
+    this.vy += grav;
+    this.y  += this.vy;
+    if (this.y - this.r < 0)  { this.y = this.r;      this.vy *= -0.3; }
+    if (this.y + this.r > H)  { this.y = H - this.r;  this.vy *= -0.3; }
+    if (this.shield) { this.shieldTimer--; if (this.shieldTimer <= 0) this.shield = false; }
+    if (this.invincible) { this.invTimer--; if (this.invTimer <= 0) this.invincible = false; }
+  },
+
+  draw(alpha = 1) {
+    const blink = this.invincible && Math.floor(frame / 5) % 2 === 0;
+    if (blink) return;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    // ---- pixel fragments
+    const frags = [[-27,-20,5],[-30,3,4],[23,-22,6],[25,12,4],[-18,22,3],[20,-8,3]];
+    for (const [fx, fy, fs] of frags) {
+      ctx.fillStyle = C.main + '66';
+      ctx.fillRect(this.x + fx, this.y + fy, fs, fs);
+    }
+
+    // ---- shield ring
+    if (this.shield) {
+      ctx.save();
+      ctx.globalAlpha = 0.4 + 0.3 * Math.sin(frame * 0.15);
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.r + 11, 0, Math.PI * 2);
+      ctx.strokeStyle = C.bright;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([5, 5]);
+      ctx.lineDashOffset = frame * 0.5;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // ---- glow when plane or just general
+    const glowR = this.r + (planeActive ? 18 : 8);
+    const glow = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, glowR);
+    glow.addColorStop(0, (planeActive ? C.bright : C.main) + '55');
+    glow.addColorStop(1, C.main + '00');
+    ctx.beginPath(); ctx.arc(this.x, this.y, glowR, 0, Math.PI * 2);
+    ctx.fillStyle = glow; ctx.fill();
+
+    // ---- body
+    const bodyColor = planeActive ? C.bright : (calmActive ? '#66cc66' : C.main);
+    ctx.beginPath(); ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2);
+    ctx.fillStyle = bodyColor; ctx.fill();
+    ctx.strokeStyle = C.dark2; ctx.lineWidth = 2; ctx.stroke();
+
+    // ---- highlight
+    ctx.beginPath(); ctx.arc(this.x - 5, this.y - 6, this.r * 0.45, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fill();
+
+    // ---- eyes
+    const eyeOff = planeActive ? 1 : 0;
+    // whites
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(this.x - 6, this.y - 4 + eyeOff, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(this.x + 6, this.y - 4 + eyeOff, 5, 0, Math.PI * 2); ctx.fill();
+
+    if (planeActive) {
+      // closed serene eyes
+      ctx.strokeStyle = C.dark1; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(this.x - 6, this.y - 4, 4, Math.PI, 0); ctx.stroke();
+      ctx.beginPath(); ctx.arc(this.x + 6, this.y - 4, 4, Math.PI, 0); ctx.stroke();
+    } else {
+      // pupils
+      ctx.fillStyle = '#1a2a1a';
+      ctx.beginPath(); ctx.arc(this.x - 5, this.y - 3, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(this.x + 7, this.y - 3, 3, 0, Math.PI * 2); ctx.fill();
+      // glints
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(this.x - 4, this.y - 4, 1.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(this.x + 8, this.y - 4, 1.2, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // ---- mouth
+    ctx.beginPath();
+    ctx.arc(this.x, this.y + 5, 5, 0.1, Math.PI - 0.1);
+    ctx.strokeStyle = C.dark1; ctx.lineWidth = 1.5; ctx.stroke();
+
+    ctx.restore();
+  }
+};
+
+// ─── NOTIFICATIONS (ENEMIES) ───────────────────────────────────
+const NOTIF_MSGS = [
+  '🔔 NEW MESSAGE', '❤️ NEW LIKE', '📱 FOLLOW REQUEST',
+  '@MENTION', '💬 COMMENT', '📧 NEW EMAIL',
+  '🔴 SYSTEM ALERT', '⚡ UPDATE NOW', '🎮 GAME INVITE',
+  '📺 WATCH NOW!', '🛒 FLASH SALE', '🔔 REMINDER',
+  '👥 NEW FRIEND', '📸 TAGGED YOU', '🔥 TRENDING',
+];
+
+class Notifica {
+  constructor() {
+    const base = 2.2;
+    this.spd  = base + Math.random() * 0.5;
+    this.w    = 110 + Math.random() * 70;
+    this.h    = 30;
+    this.x    = W + 20;
+    this.y    = 28 + Math.random() * (H - 60);
+    this.msg  = NOTIF_MSGS[Math.floor(Math.random() * NOTIF_MSGS.length)];
+    this.hue  = Math.random() * 40 - 20; // slight hue variation
+    this.dot  = Math.random() < 0.4;     // red notification dot
+  }
+
+  update() {
+    if (planeActive) return;
+    const s = calmActive ? this.spd * 0.35 : this.spd;
+    this.x -= s;
+  }
+
+  offScreen() { return this.x + this.w < -10; }
+
+  hits(p) {
+    if (planeActive) return false;
+    const cx = Math.max(this.x, Math.min(p.x, this.x + this.w));
+    const cy = Math.max(this.y, Math.min(p.y, this.y + this.h));
+    const dx = p.x - cx, dy = p.y - cy;
+    return dx*dx + dy*dy < (p.r - 5) * (p.r - 5);
+  }
+
+  draw() {
+    ctx.save();
+    if (planeActive) ctx.globalAlpha = 0.18;
+
+    // shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    rrect(this.x + 2, this.y + 2, this.w, this.h, 5);
+    ctx.fill();
+
+    // body
+    ctx.fillStyle = C.dark1;
+    rrect(this.x, this.y, this.w, this.h, 5);
+    ctx.fill();
+
+    // border (pulsing when close to pixel)
+    const dist = Math.abs(this.x - px.x);
+    const bAlpha = planeActive ? 0.2 : (dist < 150 ? 0.9 : 0.5);
+    ctx.strokeStyle = C.mid + Math.round(bAlpha * 255).toString(16).padStart(2, '0');
+    ctx.lineWidth = 1.5;
+    rrect(this.x, this.y, this.w, this.h, 5);
+    ctx.stroke();
+
+    // text
+    ctx.fillStyle = planeActive ? C.dark2 : C.light;
+    ctx.font = '9px Courier New';
+    ctx.textAlign = 'left';
+    ctx.fillText(this.msg.slice(0, 18), this.x + 8, this.y + this.h / 2 + 3);
+
+    // red dot
+    if (this.dot && !planeActive) {
+      ctx.fillStyle = '#ff4444';
+      ctx.beginPath();
+      ctx.arc(this.x + this.w - 8, this.y + 6, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+}
+
+// ─── POWER-UPS ─────────────────────────────────────────────────
+class PowerUp {
+  constructor() {
+    this.type = Math.random() < 0.5 ? 'calm' : 'grass';
+    this.x    = W + 20;
+    this.y    = 40 + Math.random() * (H - 80);
+    this.r    = 15;
+    this.spd  = 1.6;
+    this.t    = 0;
+  }
+
+  update() {
+    this.x -= calmActive ? this.spd * 0.35 : this.spd;
+    this.t += 0.08;
+  }
+
+  offScreen() { return this.x + this.r < -10; }
+
+  hits(p) {
+    const dx = p.x - this.x, dy = p.y - this.y;
+    return Math.sqrt(dx*dx + dy*dy) < p.r + this.r - 4;
+  }
+
+  draw() {
+    const pulse = 1 + Math.sin(this.t) * 0.12;
+    const pr    = this.r * pulse;
+    const col   = this.type === 'calm' ? C.main : C.bright;
+
+    // glow
+    const g = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, pr + 14);
+    g.addColorStop(0, col + '55');
+    g.addColorStop(1, col + '00');
+    ctx.beginPath(); ctx.arc(this.x, this.y, pr + 14, 0, Math.PI * 2);
+    ctx.fillStyle = g; ctx.fill();
+
+    // outer ring
+    ctx.beginPath(); ctx.arc(this.x, this.y, pr + 5, 0, Math.PI * 2);
+    ctx.strokeStyle = col + '66'; ctx.lineWidth = 1.5;
+    ctx.setLineDash([3, 3]); ctx.lineDashOffset = -this.t * 10;
+    ctx.stroke(); ctx.setLineDash([]);
+
+    // body
+    ctx.beginPath(); ctx.arc(this.x, this.y, pr, 0, Math.PI * 2);
+    ctx.fillStyle = this.type === 'calm' ? C.dark2 : '#254025';
+    ctx.fill();
+    ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke();
+
+    // icon text
+    ctx.font = `${Math.floor(pr * 1.1)}px serif`;
+    ctx.textAlign    = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(this.type === 'calm' ? '🌿' : '🌱', this.x, this.y);
+    ctx.textBaseline = 'alphabetic';
+  }
+}
+
+// ─── PARTICLES ─────────────────────────────────────────────────
+const parts = [];
+
+function spawnParts(x, y, col, n, sq = false) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const v = 1 + Math.random() * 5;
+    parts.push({
+      x, y,
+      vx: Math.cos(a) * v, vy: Math.sin(a) * v,
+      life: 25 + Math.random() * 25,
+      maxLife: 50,
+      col,
+      sz: 1.5 + Math.random() * 3.5,
+      sq: sq || Math.random() < 0.4
+    });
+  }
+}
+
+// ─── BACKGROUND ────────────────────────────────────────────────
+let bgOff = 0;
+
+function drawBG() {
+  ctx.fillStyle = C.bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // scrolling grid
+  const gridSpd = planeActive ? 0.2 : (calmActive ? 0.35 : 0.8);
+  bgOff = (bgOff + gridSpd) % 40;
+
+  ctx.strokeStyle = C.grid;
+  ctx.lineWidth   = 0.5;
+  for (let x = -40 + bgOff; x < W + 40; x += 40) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+  }
+  for (let y = 0; y < H; y += 40) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+
+  // airplane mode calm overlay
+  if (planeActive) {
+    const t = planeDur / PLANE_DUR;
+    ctx.fillStyle = `rgba(5, 25, 5, ${0.35 * t})`;
+    ctx.fillRect(0, 0, W, H);
+    // ripple rings from pixel
+    for (let i = 0; i < 3; i++) {
+      const rr = ((frame * 1.5 + i * 80) % 300);
+      const ra = Math.max(0, 0.5 - rr / 300);
+      ctx.beginPath();
+      ctx.arc(px.x, px.y, rr, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(100, 220, 100, ${ra * t})`;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+  }
+
+  // calm boost tint
+  if (calmActive) {
+    ctx.fillStyle = `rgba(0, 20, 0, ${0.15 * (calmDur / CALM_DUR)})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // vignette
+  const vig = ctx.createRadialGradient(W/2, H/2, H*0.3, W/2, H/2, H*0.85);
+  vig.addColorStop(0, 'rgba(0,0,0,0)');
+  vig.addColorStop(1, 'rgba(0,0,0,0.55)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, W, H);
+}
+
+// ─── HUD ───────────────────────────────────────────────────────
+function drawHUD() {
+  // === LIVES ===
+  for (let i = 0; i < 5; i++) {
+    const lx = 15 + i * 22, ly = 18;
+    if (i < lives) {
+      const lgrad = ctx.createRadialGradient(lx - 3, ly - 3, 1, lx, ly, 8);
+      lgrad.addColorStop(0, C.bright);
+      lgrad.addColorStop(1, C.main);
+      ctx.beginPath(); ctx.arc(lx, ly, 8, 0, Math.PI * 2);
+      ctx.fillStyle = lgrad; ctx.fill();
+      ctx.strokeStyle = C.light; ctx.lineWidth = 1;
+      ctx.stroke();
+      // small pixel dot
+      ctx.fillStyle = C.dark1;
+      ctx.fillRect(lx - 1, ly - 1, 2, 2);
+    } else {
+      ctx.beginPath(); ctx.arc(lx, ly, 8, 0, Math.PI * 2);
+      ctx.strokeStyle = C.dark2; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+  }
+
+  // === SCORE ===
+  ctx.textAlign = 'center';
+  ctx.fillStyle = C.light;
+  ctx.font = 'bold 15px Courier New';
+  ctx.fillText(`${gameTime.toFixed(1)}s`, W / 2, 20);
+  ctx.fillStyle = C.mid;
+  ctx.font = '10px Courier New';
+  ctx.fillText('TEMPO', W / 2, 32);
+
+  // === HIGH SCORE ===
+  ctx.textAlign = 'right';
+  ctx.fillStyle = highScore > 0 && gameTime > highScore ? C.bright : C.mid;
+  ctx.font = '10px Courier New';
+  ctx.fillText(`RECORD`, W - 8, 14);
+  ctx.fillStyle = C.light;
+  ctx.font = '13px Courier New';
+  ctx.fillText(`${highScore.toFixed(1)}s`, W - 8, 27);
+
+  // === AIRPLANE INDICATOR ===
+  const barW = 140, barH = 6, barX = 8, barY = H - 20;
+  if (planeActive) {
+    ctx.textAlign = 'left';
+    ctx.fillStyle = C.bright;
+    ctx.font = 'bold 11px Courier New';
+    ctx.fillText('✈  MODALITÀ AEREO', barX, H - 28);
+    ctx.fillStyle = C.dark2;
+    ctx.fillRect(barX, barY, barW, barH);
+    const bw2 = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+    bw2.addColorStop(0, C.main); bw2.addColorStop(1, C.bright);
+    ctx.fillStyle = bw2;
+    ctx.fillRect(barX, barY, barW * (planeDur / PLANE_DUR), barH);
+  } else if (planeCool > 0) {
+    ctx.textAlign = 'left';
+    ctx.fillStyle = C.dark2;
+    ctx.font = '10px Courier New';
+    ctx.fillText(`✈  ricarica ${(planeCool / 60).toFixed(0)}s`, barX, H - 28);
+    ctx.fillStyle = C.dark1;
+    ctx.fillRect(barX, barY, barW, barH);
+    ctx.fillStyle = C.dark2;
+    ctx.fillRect(barX, barY, barW * (1 - planeCool / PLANE_COOL), barH);
+  } else {
+    ctx.textAlign = 'left';
+    ctx.fillStyle = Math.floor(frame / 40) % 2 === 0 ? C.mid : C.light;
+    ctx.font = '10px Courier New';
+    ctx.fillText('[A]  MODALITÀ AEREO  pronto!', barX, H - 14);
+  }
+
+  // === ACTIVE POWERUPS ===
+  let pRow = H - 14;
+  if (calmActive) {
+    ctx.textAlign = 'right';
+    ctx.fillStyle = C.main;
+    ctx.font = '10px Courier New';
+    ctx.fillText(`🌿 CALM BOOST  ${(calmDur / 60).toFixed(1)}s`, W - 8, pRow);
+    pRow -= 16;
+  }
+  if (px.shield) {
+    ctx.textAlign = 'right';
+    ctx.fillStyle = C.bright;
+    ctx.font = '10px Courier New';
+    ctx.fillText(`🌱 SCUDO  ${(px.shieldTimer / 60).toFixed(1)}s`, W - 8, pRow);
+  }
+
+  // === SPACE HINT (fades after 5s) ===
+  if (gameTime < 5) {
+    const a = Math.max(0, 1 - gameTime / 5);
+    ctx.globalAlpha = a;
+    ctx.textAlign   = 'center';
+    ctx.fillStyle   = C.mid;
+    ctx.font        = '10px Courier New';
+    ctx.fillText('[SPAZIO]  vola', W / 2, H - 10);
+    ctx.globalAlpha = 1;
+  }
+}
+
+// ─── MENU SCREEN ───────────────────────────────────────────────
+function drawMenu() {
+  drawBG();
+
+  // Pixel preview (floating)
+  ctx.save();
+  const floatY = Math.sin(frame * 0.04) * 6;
+  ctx.translate(0, floatY);
+  const savedX = px.x, savedY = px.y;
+  px.x = W / 2; px.y = H / 2 - 10;
+  px.draw(0.9);
+  px.x = savedX; px.y = savedY;
+  ctx.restore();
+
+  // Title
+  ctx.textAlign = 'center';
+  ctx.shadowColor = C.main; ctx.shadowBlur = 18;
+  ctx.fillStyle = C.bright;
+  ctx.font = 'bold 34px Courier New';
+  ctx.fillText('ESCAPE THE SCREEN', W / 2, 65);
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = C.mid;
+  ctx.font = '11px Courier New';
+  ctx.fillText('aiuta Pixel a sopravvivere alle notifiche!', W / 2, 85);
+
+  // Controls box
+  const bx = W/2 - 210, by = H/2 + 55, bw = 420, bh = 95;
+  ctx.fillStyle = C.dark1 + 'cc';
+  rrect(bx, by, bw, bh, 6); ctx.fill();
+  ctx.strokeStyle = C.dark2; ctx.lineWidth = 1;
+  rrect(bx, by, bw, bh, 6); ctx.stroke();
+
+  ctx.fillStyle = C.mid;
+  ctx.font = '10px Courier New';
+  ctx.textAlign = 'left';
+  const col1 = bx + 18, col2 = bx + 215;
+  ctx.fillStyle = C.light; ctx.font = 'bold 10px Courier New';
+  ctx.fillText('CONTROLLI', col1, by + 18);
+  ctx.fillText('POWER-UP', col2, by + 18);
+
+  ctx.fillStyle = C.mid; ctx.font = '10px Courier New';
+  ctx.fillText('[SPAZIO]  vola / salta', col1, by + 35);
+  ctx.fillText('[A]       modalità aereo', col1, by + 50);
+  ctx.fillText('            (congela nemici + recupera vita)', col1, by + 63);
+  ctx.fillText('🌿 Calm Boost  –  rallenta tutto', col2, by + 35);
+  ctx.fillText('🌱 Grass Touch –  scudo temporaneo', col2, by + 50);
+
+  // High score
+  if (highScore > 0) {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = C.mid;
+    ctx.font = '11px Courier New';
+    ctx.fillText(`miglior tempo: ${highScore.toFixed(1)}s`, W / 2, by + bh + 22);
+  }
+
+  // Blink start
+  if (Math.floor(frame / 28) % 2 === 0) {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = C.bright;
+    ctx.font = 'bold 13px Courier New';
+    ctx.shadowColor = C.bright; ctx.shadowBlur = 8;
+    ctx.fillText('— premi  INVIO  o  SPAZIO  per iniziare —', W / 2, H - 18);
+    ctx.shadowBlur = 0;
+  }
+}
+
+// ─── GAME OVER SCREEN ──────────────────────────────────────────
+function drawGameOver() {
+  ctx.fillStyle = 'rgba(3, 10, 3, 0.88)';
+  ctx.fillRect(0, 0, W, H);
+
+  const bx = W/2 - 160, by = H/2 - 100, bw = 320, bh = 185;
+  ctx.fillStyle = C.dark1;
+  rrect(bx, by, bw, bh, 8); ctx.fill();
+  ctx.strokeStyle = C.mid; ctx.lineWidth = 1.5;
+  rrect(bx, by, bw, bh, 8); ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = C.bright;
+  ctx.font = 'bold 28px Courier New';
+  ctx.shadowColor = C.main; ctx.shadowBlur = 12;
+  ctx.fillText('GAME OVER', W / 2, by + 42);
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = C.light;
+  ctx.font = '16px Courier New';
+  ctx.fillText(`sopravvissuto: ${score.toFixed(1)}s`, W / 2, by + 72);
+
+  const isNew = score > 0 && score >= highScore;
+  if (isNew) {
+    ctx.fillStyle = C.bright;
+    ctx.font = 'bold 13px Courier New';
+    ctx.shadowColor = C.bright; ctx.shadowBlur = 8;
+    ctx.fillText('✦  NUOVO RECORD!  ✦', W / 2, by + 96);
+    ctx.shadowBlur = 0;
+  } else {
+    ctx.fillStyle = C.mid;
+    ctx.font = '12px Courier New';
+    ctx.fillText(`miglior tempo: ${highScore.toFixed(1)}s`, W / 2, by + 96);
+  }
+
+  if (Math.floor(frame / 28) % 2 === 0) {
+    ctx.fillStyle = C.light;
+    ctx.font = '12px Courier New';
+    ctx.fillText('[R]  riavvia', W / 2, by + 138);
+    ctx.fillStyle = C.mid;
+    ctx.fillText('[INVIO]  menu principale', W / 2, by + 158);
+  }
+}
+
+// ─── HELPERS ───────────────────────────────────────────────────
+function rrect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+// ─── GAME OBJECTS POOLS ────────────────────────────────────────
+let notifs     = [];
+let powerups   = [];
+let spawnTimer = 60;
+let puTimer    = 700;
+
+function getSpawnInterval() {
+  return 110;
+}
+
+// ─── GAME FUNCTIONS ────────────────────────────────────────────
+function startGame() {
+  gameState  = 'playing';
+  lives      = 5;
+  gameTime   = 0;
+  startTime  = performance.now();
+  notifs     = []; powerups = []; parts.length = 0;
+  spawnTimer = 60; puTimer = 700;
+  planeActive = false; planeDur = 0; planeCool = 0;
+  calmActive  = false; calmDur  = 0;
+  bgOff = 0;
+  px.reset();
+}
+
+function activatePlane() {
+  if (planeCool > 0 || planeActive) return;
+  planeActive = true;
+  planeDur    = PLANE_DUR;
+  if (lives < 5) {
+    lives++;
+    spawnParts(px.x, px.y, C.bright, 18, true);
+  }
+  // spawn calm particles
+  for (let i = 0; i < 20; i++) {
+    spawnParts(px.x, px.y, C.main, 1);
+  }
+}
+
+function loseLife() {
+  if (px.invincible) return;
+  if (px.shield) {
+    px.shield = false; px.shieldTimer = 0;
+    spawnParts(px.x, px.y, C.bright, 22, true);
+    screenShake = 6;
+    return;
+  }
+  lives--;
+  px.invincible  = true;
+  px.invTimer    = 110;
+  screenShake    = 12;
+  spawnParts(px.x, px.y, C.main, 20);
+  if (lives <= 0) {
+    score = gameTime;
+    if (score > highScore) {
+      highScore = score;
+      localStorage.setItem('ets_hs', highScore.toString());
+    }
+    gameState = 'gameover';
+  }
+}
+
+// ─── UPDATE ────────────────────────────────────────────────────
+function update() {
+  frame++;
+  if (gameState !== 'playing') return;
+
+  gameTime = (performance.now() - startTime) / 1000;
+
+  // plane mode
+  if (planeActive) {
+    planeDur--;
+    if (planeDur <= 0) { planeActive = false; planeCool = PLANE_COOL; }
+  } else if (planeCool > 0) planeCool--;
+
+  // calm boost
+  if (calmActive) { calmDur--; if (calmDur <= 0) calmActive = false; }
+
+  // pixel
+  px.update();
+
+  // spawn notifs
+  spawnTimer--;
+  if (spawnTimer <= 0) {
+    spawnTimer = getSpawnInterval();
+    const count = 1;
+    for (let i = 0; i < count; i++) {
+      const n = new Notifica();
+      if (i > 0) n.y = 28 + Math.random() * (H - 60);
+      notifs.push(n);
+    }
+  }
+
+  // spawn powerups
+  puTimer--;
+  if (puTimer <= 0) { puTimer = 550 + Math.random() * 300; powerups.push(new PowerUp()); }
+
+  // update notifs
+  for (let i = notifs.length - 1; i >= 0; i--) {
+    notifs[i].update();
+    if (notifs[i].hits(px)) { loseLife(); notifs.splice(i, 1); continue; }
+    if (notifs[i].offScreen()) notifs.splice(i, 1);
+  }
+
+  // update powerups
+  for (let i = powerups.length - 1; i >= 0; i--) {
+    powerups[i].update();
+    if (powerups[i].hits(px)) {
+      const t = powerups[i].type;
+      if (t === 'calm') { calmActive = true; calmDur = CALM_DUR; }
+      else              { px.shield = true; px.shieldTimer = 350; }
+      spawnParts(powerups[i].x, powerups[i].y, t === 'calm' ? C.main : C.bright, 22);
+      powerups.splice(i, 1); continue;
+    }
+    if (powerups[i].offScreen()) powerups.splice(i, 1);
+  }
+
+  // update particles
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i];
+    p.x += p.vx; p.y += p.vy; p.vy += 0.15; p.life--;
+    if (p.life <= 0) parts.splice(i, 1);
+  }
+
+  // screen shake
+  if (screenShake > 0) {
+    shakeX = (Math.random() - 0.5) * screenShake;
+    shakeY = (Math.random() - 0.5) * screenShake;
+    screenShake -= 1.2;
+  } else {
+    shakeX = 0; shakeY = 0;
+  }
+}
+
+// ─── DRAW ──────────────────────────────────────────────────────
+function draw() {
+  ctx.save();
+  ctx.translate(shakeX, shakeY);
+
+  if (gameState === 'menu') {
+    drawMenu();
+    ctx.restore();
+    return;
+  }
+
+  drawBG();
+
+  // notifs
+  for (const n of notifs) n.draw();
+
+  // powerups
+  for (const pu of powerups) pu.draw();
+
+  // particles
+  for (const p of parts) {
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.fillStyle = p.col;
+    if (p.sq) ctx.fillRect(p.x - p.sz/2, p.y - p.sz/2, p.sz, p.sz);
+    else { ctx.beginPath(); ctx.arc(p.x, p.y, p.sz/2, 0, Math.PI*2); ctx.fill(); }
+    ctx.globalAlpha = 1;
+  }
+
+  // pixel
+  px.draw();
+
+  // HUD
+  drawHUD();
+
+  if (gameState === 'gameover') drawGameOver();
+
+  ctx.restore();
+}
+
+// ─── INPUT ─────────────────────────────────────────────────────
+window.addEventListener('keydown', e => {
+  if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
+
+  if (e.code === 'Space' || e.code === 'ArrowUp') {
+    if (gameState === 'playing') px.flap();
+    else if (gameState === 'menu') startGame();
+  }
+  if (e.code === 'Enter') {
+    if (gameState === 'menu')     startGame();
+    else if (gameState === 'gameover') gameState = 'menu';
+  }
+  if (e.code === 'KeyR' && gameState === 'gameover') startGame();
+  if (e.code === 'KeyA' && gameState === 'playing')  activatePlane();
+});
+
+// touch support
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (gameState === 'playing') px.flap();
+  else if (gameState === 'menu') startGame();
+  else if (gameState === 'gameover') startGame();
+}, { passive: false });
+
+// ─── LOOP ──────────────────────────────────────────────────────
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>

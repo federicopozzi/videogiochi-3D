@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>3D Games | Classe 3D Informatica</title>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg:       #060b14;
+      --bg2:      #0d1625;
+      --green:    #4caf50;
+      --green-l:  #76d275;
+      --green-d:  #1b5e20;
+      --gold:     #ffd740;
+      --gold-d:   #c8a000;
+      --mag:      #e040fb;
+      --cyan:     #00e5ff;
+      --red:      #ff1744;
+      --gray:     #37474f;
+      --white:    #e8f4f8;
+      --dirt:     #7a4420;
+      --grass:    #5da800;
+    }
+    *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+    html { scroll-behavior:smooth; }
+    body {
+      background: var(--bg);
+      color: var(--white);
+      font-family: 'Press Start 2P', monospace;
+      overflow-x: hidden;
+      cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Crect x='6' y='0' width='4' height='16' fill='%234caf50'/%3E%3Crect x='0' y='6' width='16' height='4' fill='%234caf50'/%3E%3C/svg%3E") 8 8, crosshair;
+    }
+
+    /* scanlines */
+    body::after {
+      content:'';
+      position:fixed; inset:0;
+      background: repeating-linear-gradient(
+        0deg, transparent, transparent 3px,
+        rgba(0,0,0,.06) 3px, rgba(0,0,0,.06) 4px
+      );
+      pointer-events:none; z-index:9999;
+    }
+
+    /* ─── STAR LAYER ─── */
+    #stars {
+      position:fixed; inset:0; z-index:0; pointer-events:none;
+      overflow:hidden;
+    }
+    .star {
+      position:absolute; background:#fff;
+      animation: twinkle var(--d,3s) steps(2) infinite var(--delay,0s);
+    }
+    @keyframes twinkle { 50%{ opacity:.05; } }
+
+    /* ─── FLOATING PIXEL DECORATIONS ─── */
+    #deco {
+      position:fixed; inset:0; z-index:1; pointer-events:none;
+    }
+    .qblock {
+      position:absolute;
+      width:20px; height:20px;
+      background: var(--gold);
+      border-top:3px solid #fff8;
+      border-left:3px solid #fff5;
+      border-bottom:3px solid #0005;
+      border-right:3px solid #0004;
+      box-shadow: 2px 2px 0 #0008;
+      animation: floatB var(--d,7s) ease-in-out infinite var(--delay,0s);
+    }
+    .coin {
+      position:absolute;
+      width:14px; height:14px;
+      background: var(--gold);
+      border-radius:50%;
+      box-shadow:0 0 6px var(--gold);
+      animation: spinCoin .9s steps(5) infinite var(--delay,0s),
+                 floatB var(--d,6s) ease-in-out infinite var(--delay,0s);
+    }
+    @keyframes floatB {
+      0%,100%{ transform:translateY(0); }
+      50%{ transform:translateY(-14px); }
+    }
+    @keyframes spinCoin {
+      0%  { transform:scaleX(1); }
+      25% { transform:scaleX(.5); }
+      50% { transform:scaleX(.05); }
+      75% { transform:scaleX(.5); }
+    }
+
+    /* ─── HERO ─── */
+    .hero {
+      position:relative; z-index:10;
+      min-height:100vh;
+      display:flex; flex-direction:column;
+      align-items:center; justify-content:center;
+      padding:40px 20px 80px;
+      text-align:center;
+      overflow:hidden;
+    }
+
+    .badge {
+      font-size:7px; color:var(--cyan);
+      letter-spacing:4px; margin-bottom:20px;
+      text-shadow:0 0 8px var(--cyan);
+    }
+    .hero-title {
+      font-size: clamp(18px,5vw,42px);
+      line-height:1.35;
+      color:var(--green);
+      text-shadow:
+        4px 4px 0 var(--green-d),
+        0 0 20px var(--green),
+        0 0 40px rgba(76,175,80,.4);
+      margin-bottom:8px;
+    }
+    .hero-title .highlight {
+      color:var(--gold);
+      text-shadow:
+        4px 4px 0 var(--gold-d),
+        0 0 20px var(--gold);
+    }
+    .cursor { animation:blink .75s steps(1) infinite; }
+    @keyframes blink { 50%{ opacity:0; } }
+
+    .hero-sub {
+      font-size:7px; color:var(--mag);
+      letter-spacing:2px; margin-top:14px;
+      text-shadow:0 0 8px var(--mag);
+    }
+
+    #heroCanvas {
+      display:block;
+      margin:28px auto 0;
+      image-rendering:pixelated;
+      border-bottom: 4px solid var(--grass);
+      max-width:100%;
+    }
+
+    .cta {
+      margin-top:28px;
+      font-size:9px; color:var(--gold);
+      text-shadow:0 0 10px var(--gold);
+      animation:blink 1.3s steps(1) infinite;
+      cursor:pointer;
+      background:none; border:none;
+      font-family:inherit;
+    }
+
+    /* ─── GROUND DIVIDER ─── */
+    .ground {
+      position:relative; z-index:10;
+      height:36px;
+      background:var(--grass);
+      border-top:4px solid #82cc00;
+      border-bottom:4px solid var(--green-d);
+    }
+    .ground::after {
+      content:'';
+      position:absolute; top:8px; left:0; right:0; bottom:0;
+      background:var(--dirt);
+    }
+
+    /* ─── LEVEL SELECT ─── */
+    #games { position:relative; z-index:10; }
+
+    .sec-head {
+      text-align:center;
+      padding:52px 20px 8px;
+    }
+    .sec-head h2 {
+      font-size:clamp(9px,2vw,15px);
+      color:var(--gold);
+      text-shadow:3px 3px 0 var(--gold-d), 0 0 16px var(--gold);
+      letter-spacing:3px;
+    }
+    .pix-rule {
+      font-size:7px; color:var(--green-d);
+      letter-spacing:1px; margin-top:12px;
+    }
+
+    .cards {
+      display:grid;
+      grid-template-columns:repeat(auto-fit,minmax(280px,1fr));
+      gap:28px;
+      max-width:1080px;
+      margin:32px auto 0;
+      padding:0 24px 64px;
+    }
+
+    .card {
+      display:block;
+      background:var(--bg2);
+      border:4px solid var(--gray);
+      text-decoration:none; color:inherit;
+      position:relative;
+      transition:transform .14s, border-color .18s, box-shadow .18s;
+      outline:none;
+    }
+    .card:focus-visible { outline:3px solid var(--gold); outline-offset:3px; }
+
+    .card:nth-child(1):is(:hover,:focus-visible) {
+      border-color:var(--green);
+      box-shadow:0 10px 36px rgba(76,175,80,.45), inset 0 0 24px rgba(76,175,80,.06);
+      transform:translateY(-7px) scale(1.015);
+    }
+    .card:nth-child(2):is(:hover,:focus-visible) {
+      border-color:var(--cyan);
+      box-shadow:0 10px 36px rgba(0,229,255,.4), inset 0 0 24px rgba(0,229,255,.06);
+      transform:translateY(-7px) scale(1.015);
+    }
+    .card:nth-child(3):is(:hover,:focus-visible) {
+      border-color:var(--mag);
+      box-shadow:0 10px 36px rgba(224,64,251,.4), inset 0 0 24px rgba(224,64,251,.06);
+      transform:translateY(-7px) scale(1.015);
+    }
+
+    .world-tag {
+      position:absolute; top:-13px; left:14px;
+      background:var(--gold); color:#000;
+      font-size:7px; padding:4px 9px;
+      border:2px solid var(--gold-d);
+    }
+
+    .card canvas {
+      display:block; width:100%; height:150px;
+      border-bottom:4px solid var(--gray);
+      image-rendering:pixelated;
+    }
+
+    .card-body { padding:20px 16px 16px; }
+
+    .card-title {
+      font-size:11px; line-height:1.5;
+      margin-bottom:11px;
+    }
+    .card:nth-child(1) .card-title { color:var(--green); text-shadow:1px 1px 0 var(--green-d); }
+    .card:nth-child(2) .card-title { color:var(--cyan);  text-shadow:1px 1px 0 #004060; }
+    .card:nth-child(3) .card-title { color:var(--mag);   text-shadow:1px 1px 0 #5a006a; }
+
+    .card-desc {
+      font-size:6px; color:#8aacba;
+      line-height:1.9; margin-bottom:14px;
+    }
+
+    .card-meta {
+      display:flex; justify-content:space-between;
+      font-size:6px; margin-bottom:14px;
+      color:var(--gray);
+    }
+    .card-meta .stars { color:var(--gold); }
+
+    .play-btn {
+      display:block; width:100%;
+      padding:9px 0;
+      font-family:inherit; font-size:9px;
+      background:transparent;
+      border:3px solid;
+      cursor:pointer;
+      letter-spacing:2px;
+      transition:background .13s, color .13s, transform .08s;
+    }
+    .card:nth-child(1) .play-btn { color:var(--green); border-color:var(--green); }
+    .card:nth-child(2) .play-btn { color:var(--cyan);  border-color:var(--cyan); }
+    .card:nth-child(3) .play-btn { color:var(--mag);   border-color:var(--mag); }
+    .card:nth-child(1) .play-btn:hover { background:var(--green); color:#000; transform:scale(.97); }
+    .card:nth-child(2) .play-btn:hover { background:var(--cyan);  color:#000; transform:scale(.97); }
+    .card:nth-child(3) .play-btn:hover { background:var(--mag);   color:#000; transform:scale(.97); }
+
+    /* ─── ABOUT ─── */
+    .about {
+      position:relative; z-index:10;
+      background:linear-gradient(180deg,var(--bg) 0%,var(--bg2) 50%,var(--bg) 100%);
+      border-top:4px solid var(--green-d);
+      border-bottom:4px solid var(--green-d);
+      padding:64px 24px;
+      text-align:center;
+    }
+    .about h2 {
+      font-size:clamp(9px,2vw,14px);
+      color:var(--cyan);
+      text-shadow:2px 2px 0 #003040, 0 0 16px var(--cyan);
+      letter-spacing:3px;
+      margin-bottom:32px;
+    }
+    .about p {
+      font-size:6.5px; line-height:2.2;
+      color:#9abccc;
+      max-width:720px; margin:0 auto 18px;
+    }
+    .about p strong { color:var(--green); }
+    .ai-pill {
+      display:inline-block;
+      margin-top:28px;
+      padding:12px 20px;
+      border:3px solid var(--mag);
+      color:var(--mag);
+      font-size:7px; letter-spacing:2px;
+      text-shadow:0 0 8px var(--mag);
+      box-shadow:0 0 18px rgba(224,64,251,.25);
+      animation:pulseGlow 2.5s ease-in-out infinite;
+    }
+    @keyframes pulseGlow {
+      0%,100%{ box-shadow:0 0 18px rgba(224,64,251,.25); }
+      50%    { box-shadow:0 0 32px rgba(224,64,251,.55); }
+    }
+
+    /* ─── FOOTER ─── */
+    footer {
+      position:relative; z-index:10;
+      background:#000;
+      border-top:4px solid var(--green-d);
+      padding:32px 24px;
+      text-align:center;
+    }
+    footer p { font-size:6px; color:var(--gray); line-height:2.4; }
+    footer .g { color:var(--green); }
+    footer .y { color:var(--gold); }
+
+    /* ─── RESPONSIVE ─── */
+    @media(max-width:560px) {
+      .hero-title { font-size:18px; }
+      .cards { padding:0 14px 48px; gap:20px; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="stars"></div>
+<div id="deco"></div>
+
+<!-- ═══════════ HERO ═══════════ -->
+<section class="hero">
+  <p class="badge">★ &nbsp;CLASSE 3D INFORMATICA&nbsp; ★</p>
+  <h1 class="hero-title">
+    VIDEOGIOCHI<br>
+    <span class="highlight">3D</span><span class="cursor">_</span>
+  </h1>
+  <p class="hero-sub">⚡ PROGETTO AI &nbsp;·&nbsp; A.S. 2024/25 ⚡</p>
+
+  <canvas id="heroCanvas" width="640" height="110"></canvas>
+
+  <button class="cta" onclick="document.getElementById('games').scrollIntoView({behavior:'smooth'})">
+    ▼ &nbsp;SELEZIONA LIVELLO&nbsp; ▼
+  </button>
+</section>
+
+<div class="ground"></div>
+
+<!-- ═══════════ LEVEL SELECT ═══════════ -->
+<section id="games">
+  <div class="sec-head">
+    <h2>⬛ SELEZIONA LIVELLO ⬛</h2>
+    <p class="pix-rule">▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓</p>
+  </div>
+
+  <div class="cards">
+
+    <!-- WORLD 1 -->
+    <a class="card" href="escape-the-screen.html">
+      <span class="world-tag">WORLD 1</span>
+      <canvas id="p1" width="320" height="150"></canvas>
+      <div class="card-body">
+        <h3 class="card-title">ESCAPE THE<br>SCREEN</h3>
+        <p class="card-desc">Pilota Pixel tra le notifiche social impazzite. Raccogli power-up, attiva la Modalità Aereo e sopravvivi alla dipendenza digitale!</p>
+        <div class="card-meta">
+          <span class="stars">★★★☆☆</span>
+          <span>SPACE · ↑ ↓</span>
+        </div>
+        <button class="play-btn">▶ &nbsp;GIOCA</button>
+      </div>
+    </a>
+
+    <!-- WORLD 2 -->
+    <a class="card" href="offline-rebellion.html">
+      <span class="world-tag">WORLD 2</span>
+      <canvas id="p2" width="320" height="150"></canvas>
+      <div class="card-body">
+        <h3 class="card-title">OFFLINE<br>REBELLION</h3>
+        <p class="card-desc">Attraversa la foresta digitale, schiva gli alieni e raggiungi la META prima dello scadere del tempo. Ribellati allo schermo!</p>
+        <div class="card-meta">
+          <span class="stars">★★★★☆</span>
+          <span>WASD · SPACE</span>
+        </div>
+        <button class="play-btn">▶ &nbsp;GIOCA</button>
+      </div>
+    </a>
+
+    <!-- WORLD 3 -->
+    <a class="card" href="schiva-i-bulli.html">
+      <span class="world-tag">WORLD 3</span>
+      <canvas id="p3" width="320" height="150"></canvas>
+      <div class="card-body">
+        <h3 class="card-title">SCHIVA<br>I BULLI</h3>
+        <p class="card-desc">Sei Dexter nel corridoio scolastico. Schiva i bulli e le loro parole crudeli. Tieni duro e difendi la tua dignità!</p>
+        <div class="card-meta">
+          <span class="stars">★★★★★</span>
+          <span>WASD · SPACE</span>
+        </div>
+        <button class="play-btn">▶ &nbsp;GIOCA</button>
+      </div>
+    </a>
+
+  </div>
+</section>
+
+<div class="ground"></div>
+
+<!-- ═══════════ ABOUT ═══════════ -->
+<section class="about" id="about">
+  <h2>// IL PROGETTO</h2>
+  <p>
+    Questi tre videogiochi sono stati creati dagli studenti della <strong>Classe 3D Informatica</strong> nell'ambito di un progetto didattico sull'<strong>Intelligenza Artificiale</strong>.
+  </p>
+  <p>
+    Ogni gioco è sviluppato interamente in <strong>HTML5 Canvas</strong>, senza librerie esterne, con l'assistenza di strumenti AI per la generazione e il debugging del codice. I temi scelti — <strong>dipendenza dai social</strong>, <strong>disconnessione digitale</strong> e <strong>bullismo scolastico</strong> — riflettono sfide reali del mondo digitale.
+  </p>
+  <div class="ai-pill">✦ &nbsp;REALIZZATO CON INTELLIGENZA ARTIFICIALE&nbsp; ✦</div>
+</section>
+
+<div class="ground"></div>
+
+<footer>
+  <p class="g">★ CLASSE 3D INFORMATICA ★</p>
+  <p style="margin-top:10px">Anno Scolastico <span class="y">2024 / 2025</span></p>
+  <p style="margin-top:8px">Progetto Videogiochi con Intelligenza Artificiale</p>
+  <p style="margin-top:20px;font-size:5px;color:#1e2e38">
+    HTML5 Canvas &nbsp;·&nbsp; JavaScript ES6 &nbsp;·&nbsp; No frameworks &nbsp;·&nbsp; 100% offline
+  </p>
+</footer>
+
+<script>
+/* ── STARS ── */
+(()=>{
+  const c=document.getElementById('stars');
+  for(let i=0;i<150;i++){
+    const s=document.createElement('div');
+    s.className='star';
+    const sz=Math.random()<.7?1:2;
+    s.style.cssText=`width:${sz}px;height:${sz}px;left:${Math.random()*100}%;top:${Math.random()*100}%;opacity:${.15+Math.random()*.85};--d:${2+Math.random()*5}s;--delay:${Math.random()*5}s`;
+    c.appendChild(s);
+  }
+})();
+
+/* ── FLOATING BLOCKS & COINS ── */
+(()=>{
+  const c=document.getElementById('deco');
+  for(let i=0;i<10;i++){
+    const el=document.createElement('div');
+    el.className=i<6?'qblock':'coin';
+    el.style.cssText=`left:${5+Math.random()*90}%;top:${5+Math.random()*88}%;--d:${5+Math.random()*7}s;--delay:${Math.random()*6}s`;
+    c.appendChild(el);
+  }
+})();
+
+/* ════════════════════════════════
+   HERO CANVAS – platform scene
+════════════════════════════════ */
+(()=>{
+  const cv=document.getElementById('heroCanvas');
+  const ctx=cv.getContext('2d');
+  const W=cv.width, H=cv.height;
+  const P=4; // 1 pixel unit = 4px
+
+  const GY=H-P*2; // ground y
+
+  const platforms=[
+    {gx:10,gy:Math.floor(H/P)-6, gw:8},
+    {gx:26,gy:Math.floor(H/P)-9, gw:6},
+    {gx:42,gy:Math.floor(H/P)-7, gw:7},
+    {gx:60,gy:Math.floor(H/P)-10,gw:5},
+    {gx:76,gy:Math.floor(H/P)-6, gw:9},
+    {gx:94,gy:Math.floor(H/P)-8, gw:6},
+    {gx:110,gy:Math.floor(H/P)-7,gw:7},
+    {gx:128,gy:Math.floor(H/P)-9,gw:5},
+  ];
+
+  const stars=Array.from({length:30},()=>({
+    x:Math.random()*W, y:Math.random()*(H-30),
+    s:Math.random()<.6?1:2,
+    t:Math.random()*Math.PI*2
+  }));
+
+  let cx=-16, frame=0, ft=0;
+
+  function block(gx,gy,col1,col2){
+    ctx.fillStyle=col1;
+    ctx.fillRect(gx*P,gy*P,P,P);
+    ctx.fillStyle=col2;
+    ctx.fillRect(gx*P+1,gy*P+1,P-2,P-2);
+  }
+
+  function drawPlatform({gx,gy,gw}){
+    for(let i=0;i<gw;i++){
+      // grass top
+      ctx.fillStyle='#5da800'; ctx.fillRect((gx+i)*P,gy*P,P,P);
+      ctx.fillStyle='#82cc00'; ctx.fillRect((gx+i)*P,gy*P,P,2);
+      // dirt
+      ctx.fillStyle=i%2?'#7a4420':'#6b3a1a';
+      ctx.fillRect((gx+i)*P,(gy+1)*P,P,P*2);
+      ctx.fillStyle='#5a2e10';
+      ctx.fillRect((gx+i)*P,(gy+2)*P,P,P);
+    }
+  }
+
+  function drawCoin(gx,gy,t){
+    const w=Math.abs(Math.cos(t*.07))*P*.9+1;
+    ctx.fillStyle='#ffd740';
+    ctx.fillRect(gx*P+(P-w)/2, gy*P, w, P*.9);
+    ctx.fillStyle='#fff8';
+    ctx.fillRect(gx*P+(P-w)/2, gy*P, w*.4, P*.9);
+  }
+
+  // simple 8-bit character (green nerd)
+  // Each sprite: array of [relX, relY, color]
+  const sprite0=[
+    // head
+    [1,0,'#a0e060'],[2,0,'#a0e060'],[3,0,'#a0e060'],
+    [1,1,'#a0e060'],[2,1,'#fff'   ],[3,1,'#a0e060'],
+    // eyes
+    [1,1,'#111'   ],[3,1,'#111'   ],
+    // body
+    [0,2,'#4caf50'],[1,2,'#4caf50'],[2,2,'#5dc560'],[3,2,'#4caf50'],[4,2,'#4caf50'],
+    [0,3,'#4caf50'],[1,3,'#4caf50'],[2,3,'#4caf50'],[3,3,'#4caf50'],[4,3,'#4caf50'],
+    // arms
+    [-1,2,'#3d9940'],[5,2,'#3d9940'],
+    // legs frame 0
+    [1,4,'#2e7d32'],[3,4,'#2e7d32'],
+    [1,5,'#5a3010'],[3,5,'#5a3010'],
+  ];
+  const sprite1=[
+    [1,0,'#a0e060'],[2,0,'#a0e060'],[3,0,'#a0e060'],
+    [1,1,'#a0e060'],[2,1,'#fff'   ],[3,1,'#a0e060'],
+    [1,1,'#111'   ],[3,1,'#111'   ],
+    [0,2,'#4caf50'],[1,2,'#4caf50'],[2,2,'#5dc560'],[3,2,'#4caf50'],[4,2,'#4caf50'],
+    [0,3,'#4caf50'],[1,3,'#4caf50'],[2,3,'#4caf50'],[3,3,'#4caf50'],[4,3,'#4caf50'],
+    [-1,3,'#3d9940'],[5,3,'#3d9940'],
+    // legs frame 1 – shifted
+    [0,4,'#2e7d32'],[2,4,'#2e7d32'],[4,4,'#2e7d32'],
+    [0,5,'#5a3010'],[4,5,'#5a3010'],
+  ];
+
+  function drawChar(gx,gy,f){
+    const sp=f===0?sprite0:sprite1;
+    sp.forEach(([rx,ry,col])=>{
+      ctx.fillStyle=col;
+      ctx.fillRect((gx+rx)*P,(gy+ry)*P,P,P);
+    });
+  }
+
+  let t=0;
+  function tick(){
+    t++;
+    ctx.clearRect(0,0,W,H);
+
+    // sky
+    const g=ctx.createLinearGradient(0,0,0,H);
+    g.addColorStop(0,'#060b14'); g.addColorStop(1,'#0d1a2e');
+    ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+
+    // stars
+    stars.forEach(s=>{
+      const a=.2+.8*Math.abs(Math.sin(t*.025+s.t));
+      ctx.fillStyle=`rgba(255,255,255,${a.toFixed(2)})`;
+      ctx.fillRect(s.x,s.y,s.s,s.s);
+    });
+
+    // ground row
+    for(let gx=0;gx<W/P;gx++){
+      ctx.fillStyle=gx%2?'#4a8c00':'#5da800';
+      ctx.fillRect(gx*P,H-P*2,P,P);
+      ctx.fillStyle='#2e5500';
+      ctx.fillRect(gx*P,H-P,P,P);
+    }
+
+    // platforms & coins
+    platforms.forEach((pl,i)=>{
+      drawPlatform(pl);
+      drawCoin(pl.gx+Math.floor(pl.gw/2),pl.gy-2,t+i*25);
+    });
+
+    // character walk
+    cx+=1.6;
+    if(cx>W+20) cx=-20;
+    ft++; if(ft>=10){ft=0;frame=1-frame;}
+
+    // hop onto platforms
+    let charGY=Math.floor(H/P)-8;
+    platforms.forEach(pl=>{
+      const px=pl.gx*P, pw=pl.gw*P;
+      if(cx+P>=px && cx<=px+pw) charGY=pl.gy-6;
+    });
+
+    drawChar(Math.round(cx/P), charGY, frame);
+
+    // title glow behind char
+    ctx.save();
+    ctx.globalAlpha=.25;
+    ctx.fillStyle=`hsl(${(t*2)%360},80%,55%)`;
+    ctx.fillRect(cx-P,charGY*P-P,P*6,P);
+    ctx.restore();
+
+    requestAnimationFrame(tick);
+  }
+  tick();
+})();
+
+/* ════════════════════════════════
+   PREVIEW 1 – Escape The Screen
+════════════════════════════════ */
+(()=>{
+  const cv=document.getElementById('p1');
+  if(!cv)return;
+  const ctx=cv.getContext('2d');
+  const W=cv.width,H=cv.height;
+
+  const notifs=Array.from({length:7},(_,i)=>({
+    x: W*(.3+Math.random()*.65),
+    y: 10+Math.random()*(H-20),
+    spd:.6+Math.random()*.9,
+    type:i%4,
+    sz:10+Math.floor(Math.random()*8),
+    phase:Math.random()*Math.PI*2
+  }));
+  const icons=['♥','✉','🔔','👍','@','★','💬'];
+  const cols=['#ff6b9d','#4caf50','#00e5ff','#ffd740'];
+  let t=0;
+
+  function draw(){
+    t++;
+    ctx.fillStyle='#071007'; ctx.fillRect(0,0,W,H);
+
+    // grid
+    ctx.strokeStyle='rgba(76,175,80,.08)';
+    ctx.lineWidth=1;
+    for(let x=0;x<W;x+=16){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+    for(let y=0;y<H;y+=16){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+
+    // notifications
+    notifs.forEach(n=>{
+      n.x-=n.spd;
+      if(n.x<-20) n.x=W+20;
+      ctx.globalAlpha=.8+.2*Math.sin(t*.05+n.phase);
+      ctx.fillStyle=cols[n.type];
+      ctx.font=`bold ${n.sz}px monospace`;
+      ctx.fillText(icons[n.type],n.x,n.y);
+    });
+    ctx.globalAlpha=1;
+
+    // character
+    const px=70+Math.sin(t*.05)*12;
+    const py=H/2+Math.cos(t*.08)*18;
+    const gr=ctx.createRadialGradient(px,py,2,px,py,18);
+    gr.addColorStop(0,'rgba(76,175,80,.45)'); gr.addColorStop(1,'transparent');
+    ctx.fillStyle=gr; ctx.beginPath(); ctx.arc(px,py,18,0,Math.PI*2); ctx.fill();
+
+    ctx.fillStyle='#4caf50'; ctx.beginPath(); ctx.arc(px,py,9,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle='#81c784'; ctx.lineWidth=2; ctx.stroke();
+    ctx.fillStyle='#fff'; ctx.fillRect(px-4,py-3,3,3); ctx.fillRect(px+1,py-3,3,3);
+    ctx.fillStyle='#111'; ctx.fillRect(px-3,py-2,2,2); ctx.fillRect(px+2,py-2,2,2);
+    ctx.fillStyle='rgba(0,229,255,.9)';
+    ctx.fillRect(px-5,py+2,10,2);
+
+    // hud
+    ctx.fillStyle='#4caf50'; ctx.font='7px "Press Start 2P",monospace';
+    ctx.fillText('♥♥♥♥♥',W-64,13);
+    ctx.fillStyle='#ffd740';
+    ctx.fillText('SCORE: '+(t*3),6,13);
+
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+
+/* ════════════════════════════════
+   PREVIEW 2 – Offline Rebellion
+════════════════════════════════ */
+(()=>{
+  const cv=document.getElementById('p2');
+  if(!cv)return;
+  const ctx=cv.getContext('2d');
+  const W=cv.width,H=cv.height;
+
+  const GY=H-28;
+  const trees=Array.from({length:9},(_,i)=>({x:i*46+10,h:30+Math.floor(Math.random()*25)}));
+  const aliens=[
+    {x:W*.65,phase:0},{x:W*.82,phase:Math.PI*.7}
+  ];
+  let t=0,scroll=0;
+
+  function drawTree(x,y,h){
+    ctx.fillStyle='#4a2e0a'; ctx.fillRect(x+7,y-h+h*.6,7,h*.4+5);
+    ctx.fillStyle='#1e4a0d'; ctx.fillRect(x,y-h,22,h*.55);
+    ctx.fillStyle='#2a6614'; ctx.fillRect(x+3,y-h*1.2+h*.55,16,h*.55);
+    ctx.fillStyle='#348020'; ctx.fillRect(x+6,y-h*1.4+h*.55,10,h*.6);
+  }
+
+  function drawAlien(x,y){
+    ctx.fillStyle='#69f066'; ctx.fillRect(x-7,y+4,14,12);
+    ctx.save(); ctx.strokeStyle='rgba(180,255,180,.55)'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.arc(x,y+2,9,Math.PI,0); ctx.fill(); ctx.stroke(); ctx.restore();
+    ctx.fillStyle='#ff1744'; ctx.fillRect(x-4,y+6,3,3); ctx.fillRect(x+1,y+6,3,3);
+    ctx.fillStyle='#e040fb'; ctx.fillRect(x-1,y-8,2,9);
+    ctx.beginPath(); ctx.arc(x,y-9,3,0,Math.PI*2); ctx.fillStyle='#e040fb'; ctx.fill();
+  }
+
+  function drawPlayer(x,y,t){
+    const leg=(Math.floor(t/10)%2);
+    ctx.fillStyle='#2244aa'; ctx.fillRect(x-4,y+8,3,6+leg*3); ctx.fillRect(x+1,y+8,3,6+(1-leg)*3);
+    ctx.fillStyle='#5577dd'; ctx.fillRect(x-5,y,10,10);
+    ctx.fillStyle='#f0c860'; ctx.fillRect(x-4,y-8,8,9);
+    ctx.fillStyle='#3a2010'; ctx.fillRect(x-4,y-10,8,4);
+    ctx.strokeStyle='#222'; ctx.lineWidth=1.5;
+    ctx.strokeRect(x-3,y-5,3,2); ctx.strokeRect(x,y-5,3,2);
+  }
+
+  let t2=300;
+  function draw(){
+    t++; scroll=(scroll+.4)%50; t2-=.016;
+
+    ctx.fillStyle='#071007'; ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='#1a3a0a'; ctx.fillRect(0,GY,W,H-GY);
+    ctx.fillStyle='#2d6010'; ctx.fillRect(0,GY,W,5);
+
+    trees.forEach(tr=>{
+      const tx=((tr.x-scroll*1.5)%(W+60)+W+60)%(W+60)-30;
+      drawTree(tx,GY,tr.h);
+    });
+
+    aliens.forEach((al,i)=>{
+      al.x-=.35; if(al.x<-20) al.x=W+20;
+      drawAlien(al.x, GY-26+Math.sin(t*.05+al.phase)*7);
+    });
+
+    drawPlayer(72+Math.sin(t*.025)*4, GY-18, t);
+
+    // META line
+    ctx.save();
+    ctx.strokeStyle=`rgba(255,215,64,${.5+.5*Math.sin(t*.1)})`;
+    ctx.lineWidth=3; ctx.setLineDash([5,5]);
+    ctx.beginPath(); ctx.moveTo(W-18,0); ctx.lineTo(W-18,H); ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle='#ffd740'; ctx.font='7px monospace'; ctx.fillText('META',W-38,12);
+
+    ctx.fillStyle='#00e5ff'; ctx.font='7px monospace';
+    ctx.fillText('⏱ '+(Math.max(0,Math.floor(t2)))+'s',6,13);
+
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+
+/* ════════════════════════════════
+   PREVIEW 3 – Schiva i Bulli
+════════════════════════════════ */
+(()=>{
+  const cv=document.getElementById('p3');
+  if(!cv)return;
+  const ctx=cv.getContext('2d');
+  const W=cv.width,H=cv.height;
+
+  const WALL=Math.floor(H*.42);
+  const bullies=[{x:W*.7,phase:0},{x:W*.88,phase:1.8}];
+  const insults=[
+    {x:W*.55,y:WALL+22,txt:'FAI SCHIFO!!',ph:0},
+    {x:W*.38,y:WALL+50,txt:'NESSUNO TI VUOLE',ph:Math.PI},
+  ];
+  let t=0,score=0;
+
+  function drawCorridor(){
+    ctx.fillStyle='#b8903a'; ctx.fillRect(0,0,W,WALL);
+    for(let x=0;x<W;x+=28){
+      for(let row=0;row<2;row++){
+        const lx=x,ly=row*(WALL/2);
+        ctx.fillStyle='#5580a0'; ctx.fillRect(lx+1,ly+2,24,WALL/2-3);
+        ctx.fillStyle='#4070904'; ctx.fillRect(lx+5,ly+6,14,WALL/2*0.45);
+        ctx.fillStyle='#ffd740';  ctx.fillRect(lx+11,ly+14,3,3);
+      }
+    }
+    ctx.fillStyle='#222'; ctx.fillRect(0,WALL-3,W,5);
+
+    for(let x=0;x<W;x+=30){
+      for(let y=WALL;y<H;y+=30){
+        ctx.fillStyle=(Math.floor(x/30)+Math.floor(y/30))%2?'#e0c070':'#caa84a';
+        ctx.fillRect(x,y,30,30);
+        ctx.strokeStyle='#a07820'; ctx.lineWidth=.5;
+        ctx.strokeRect(x,y,30,30);
+      }
+    }
+  }
+
+  function drawBully(x,y){
+    ctx.fillStyle='#cc1100'; ctx.fillRect(x-8,y+6,16,13);
+    ctx.fillStyle='#e09050'; ctx.fillRect(x-6,y-1,12,9);
+    ctx.fillStyle='#111'; ctx.fillRect(x-6,y-3,12,4);
+    ctx.fillStyle='#ff3300'; ctx.fillRect(x-4,y+2,3,2); ctx.fillRect(x+1,y+2,3,2);
+    ctx.fillStyle='#e09050'; ctx.fillRect(x-14,y+7,7,7); ctx.fillRect(x+7,y+7,7,7);
+    ctx.fillStyle='#880000'; ctx.fillRect(x-7,y+19,5,7); ctx.fillRect(x+2,y+19,5,7);
+  }
+
+  function drawDexter(x,y,t){
+    const bob=Math.sin(t*.08)*2;
+    ctx.fillStyle='#1144cc'; ctx.fillRect(x-5,y+8+bob,10,11);
+    ctx.fillStyle='#f0d060'; ctx.fillRect(x-5,y+bob,10,9);
+    ctx.fillStyle='#5a3018'; ctx.fillRect(x-5,y-2+bob,10,4);
+    ctx.strokeStyle='#222'; ctx.lineWidth=1.5;
+    ctx.strokeRect(x-4,y+3+bob,3,2); ctx.strokeRect(x+1,y+3+bob,3,2);
+    ctx.strokeStyle='#222'; ctx.beginPath();
+    ctx.arc(x,y+7+bob,2,0,Math.PI); ctx.stroke();
+    ctx.fillStyle='#fff'; ctx.fillRect(x-1,y+9+bob,4,6);
+    ctx.fillStyle='#f00'; ctx.fillRect(x,y+10+bob,1,4);
+    ctx.fillStyle='#00f'; ctx.fillRect(x+1,y+10+bob,1,4);
+    ctx.fillStyle='#0a0'; ctx.fillRect(x+2,y+10+bob,1,4);
+    ctx.fillStyle='#1144cc';
+    ctx.fillRect(x-4,y+19+bob,3,(Math.floor(t/10)%2)?9:6);
+    ctx.fillRect(x+1,y+19+bob,3,(Math.floor(t/10)%2)?6:9);
+  }
+
+  function draw(){
+    t++; if(t%4===0) score+=2;
+    drawCorridor();
+
+    bullies.forEach(b=>{
+      b.x-=.3; if(b.x<-20) b.x=W+20;
+      drawBully(b.x, WALL+12+Math.sin(t*.06+b.phase)*8);
+    });
+
+    drawDexter(62, WALL+12, t);
+
+    insults.forEach(ins=>{
+      const a=.65+.35*Math.sin(t*.05+ins.ph);
+      ctx.font='bold 6px monospace';
+      const tw=ctx.measureText(ins.txt).width;
+      ctx.fillStyle=`rgba(20,0,0,${a*.9})`;
+      ctx.fillRect(ins.x-3,ins.y-9,tw+7,13);
+      ctx.strokeStyle=`rgba(255,23,68,${a})`;
+      ctx.lineWidth=1.5; ctx.strokeRect(ins.x-3,ins.y-9,tw+7,13);
+      ctx.fillStyle=`rgba(255,80,100,${a})`; ctx.fillText(ins.txt,ins.x,ins.y);
+    });
+
+    ctx.fillStyle='#ff6b9d'; ctx.font='7px monospace'; ctx.fillText('♥♥',6,14);
+    ctx.fillStyle='#ffd740'; ctx.fillText('SCORE: '+score,W-90,14);
+
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+</script>
+</body>
+</html>

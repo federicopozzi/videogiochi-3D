@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<title>Dodge the Bullies</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #1a0a2e;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    font-family: 'Courier New', monospace;
+  }
+  #title {
+    color: #ff4444;
+    font-size: 28px;
+    font-weight: bold;
+    text-transform: uppercase;
+    letter-spacing: 4px;
+    margin-bottom: 10px;
+    text-shadow: 2px 2px #ff0000, 4px 4px #880000;
+    image-rendering: pixelated;
+  }
+  #hud {
+    display: flex;
+    justify-content: space-between;
+    width: 600px;
+    margin-bottom: 4px;
+    color: #ffdd44;
+    font-size: 14px;
+    letter-spacing: 2px;
+  }
+  canvas {
+    display: block;
+    image-rendering: pixelated;
+    border: 4px solid #ff4444;
+    box-shadow: 0 0 20px #ff4444aa, 0 0 40px #ff000044;
+  }
+  #info {
+    color: #888;
+    font-size: 11px;
+    margin-top: 6px;
+    letter-spacing: 1px;
+  }
+</style>
+</head>
+<body>
+<div id="title">DODGE THE BULLIES</div>
+<div id="hud">
+  <span id="scoreDisplay">SCORE: 0</span>
+  <span id="livesDisplay">LIVES: ██</span>
+</div>
+<canvas id="gameCanvas" width="600" height="400"></canvas>
+<div id="info">WASD TO MOVE</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+
+// ─── PIXEL ART DRAWING HELPERS ───────────────────────────────────────────────
+function px(x, y, w, h, color) {
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, w, h);
+}
+
+// ─── BACKGROUND: PIXEL ART SCHOOL CORRIDOR ───────────────────────────────────
+function drawBackground() {
+  // Floor
+  ctx.fillStyle = '#b8a080';
+  ctx.fillRect(0, 300, 600, 100);
+  // Floor tiles
+  ctx.fillStyle = '#a89070';
+  for (let x = 0; x < 600; x += 40) {
+    ctx.fillRect(x, 300, 2, 100);
+  }
+  for (let y = 300; y < 400; y += 40) {
+    ctx.fillRect(0, y, 600, 2);
+  }
+  // Wall
+  ctx.fillStyle = '#d4c4a0';
+  ctx.fillRect(0, 0, 600, 300);
+  // Wall top stripe
+  ctx.fillStyle = '#c8b490';
+  ctx.fillRect(0, 0, 600, 20);
+  // Ceiling trim
+  ctx.fillStyle = '#b8a480';
+  ctx.fillRect(0, 20, 600, 8);
+  // Wall bricks pattern
+  ctx.fillStyle = '#c0b090';
+  for (let row = 0; row < 7; row++) {
+    let offset = (row % 2 === 0) ? 0 : 30;
+    for (let col = -1; col < 11; col++) {
+      let bx = col * 60 + offset;
+      ctx.fillRect(bx, 30 + row * 38, 56, 34);
+      ctx.fillStyle = '#b8a888';
+      ctx.fillRect(bx, 30 + row * 38, 56, 2);
+      ctx.fillRect(bx, 30 + row * 38, 2, 34);
+      ctx.fillStyle = '#c0b090';
+    }
+  }
+  // Wainscoting
+  ctx.fillStyle = '#8B6F47';
+  ctx.fillRect(0, 260, 600, 12);
+  ctx.fillStyle = '#7a6040';
+  ctx.fillRect(0, 268, 600, 4);
+  ctx.fillStyle = '#9a7a50';
+  ctx.fillRect(0, 260, 600, 2);
+
+  // ─ LOCKERS on left wall ─
+  const lockerColors = ['#5577aa','#6688bb','#4466aa','#5577bb','#6699cc'];
+  for (let i = 0; i < 3; i++) {
+    let lx = 10 + i * 36;
+    let ly = 80;
+    ctx.fillStyle = lockerColors[i % lockerColors.length];
+    ctx.fillRect(lx, ly, 30, 160);
+    ctx.fillStyle = '#334466';
+    ctx.fillRect(lx, ly, 30, 3);
+    ctx.fillRect(lx, ly + 79, 30, 3);
+    ctx.fillRect(lx, ly + 158, 30, 3);
+    ctx.fillRect(lx, ly, 3, 160);
+    ctx.fillRect(lx+27, ly, 3, 160);
+    // vent slits
+    ctx.fillStyle = '#223355';
+    for (let s = 0; s < 4; s++) ctx.fillRect(lx+6, ly+10+s*5, 18, 2);
+    for (let s = 0; s < 4; s++) ctx.fillRect(lx+6, ly+89+s*5, 18, 2);
+    // handle
+    ctx.fillStyle = '#ffcc44';
+    ctx.fillRect(lx+22, ly+36, 4, 8);
+    ctx.fillRect(lx+22, ly+115, 4, 8);
+  }
+
+  // ─ BULLETIN BOARD ─
+  ctx.fillStyle = '#7B4F2E';
+  ctx.fillRect(150, 50, 100, 70);
+  ctx.fillStyle = '#c8a060';
+  ctx.fillRect(154, 54, 92, 62);
+  // papers on board
+  const paperCols = ['#ffffff','#ffffcc','#ffcccc','#ccffcc'];
+  for (let pp = 0; pp < 4; pp++) {
+    ctx.fillStyle = paperCols[pp];
+    ctx.fillRect(158 + pp * 22, 58, 18, 24);
+    ctx.fillStyle = '#aaaaaa';
+    for (let ln = 0; ln < 3; ln++) ctx.fillRect(160 + pp*22, 63+ln*5, 14, 2);
+  }
+  // pushpins
+  ctx.fillStyle = '#ff4444';
+  ctx.fillRect(154, 54, 4, 4);
+  ctx.fillStyle = '#44aaff';
+  ctx.fillRect(242, 54, 4, 4);
+  ctx.fillStyle = '#44ff44';
+  ctx.fillRect(154, 112, 4, 4);
+  ctx.fillStyle = '#ffaa44';
+  ctx.fillRect(242, 112, 4, 4);
+
+  // ─ TRASH CAN ─
+  ctx.fillStyle = '#556655';
+  ctx.fillRect(330, 240, 30, 40);
+  ctx.fillStyle = '#446644';
+  ctx.fillRect(330, 240, 30, 4);
+  ctx.fillRect(330, 240, 3, 40);
+  ctx.fillRect(357, 240, 3, 40);
+  ctx.fillStyle = '#667766';
+  for (let s = 0; s < 4; s++) ctx.fillRect(333, 248+s*6, 24, 2);
+  // trash lid
+  ctx.fillStyle = '#778877';
+  ctx.fillRect(327, 236, 36, 6);
+
+  // ─ DOOR on right ─
+  ctx.fillStyle = '#8B6F47';
+  ctx.fillRect(480, 100, 60, 160);
+  ctx.fillStyle = '#7a6040';
+  ctx.fillRect(480, 100, 60, 4);
+  ctx.fillRect(480, 100, 4, 160);
+  ctx.fillRect(536, 100, 4, 160);
+  ctx.fillRect(480, 256, 60, 4);
+  // door panel
+  ctx.fillStyle = '#9a7a50';
+  ctx.fillRect(486, 108, 48, 60);
+  ctx.fillRect(486, 178, 48, 60);
+  ctx.fillStyle = '#8a6a40';
+  ctx.fillRect(486, 108, 48, 3);
+  ctx.fillRect(486, 108, 3, 60);
+  // doorknob
+  ctx.fillStyle = '#ffcc44';
+  ctx.fillRect(483, 185, 6, 6);
+  ctx.fillStyle = '#ddaa22';
+  ctx.fillRect(484, 186, 4, 4);
+
+  // ─ CEILING LIGHT ─
+  ctx.fillStyle = '#eeeebb';
+  ctx.fillRect(270, 0, 60, 14);
+  ctx.fillStyle = '#ffffdd';
+  ctx.fillRect(272, 2, 56, 10);
+  // light glow
+  let grad = ctx.createRadialGradient(300, 14, 0, 300, 14, 60);
+  grad.addColorStop(0, 'rgba(255,255,220,0.25)');
+  grad.addColorStop(1, 'rgba(255,255,220,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(240, 14, 120, 60);
+
+  // Floor line (wall/floor separation)
+  ctx.fillStyle = '#554433';
+  ctx.fillRect(0, 298, 600, 4);
+}
+
+// ─── GAME STATE ──────────────────────────────────────────────────────────────
+const state = {
+  score: 0,
+  lives: 2,
+  phase: 'play', // 'play' | 'hit' | 'death'
+  deathAlpha: 0,
+  hitTimer: 0,
+  jumpVY: 0,
+  jumpY: 0,
+  speedTier: 0,
+  lastSpeedUp: 0,
+  bullets: [],
+  bullies: [],
+  lastBullySpawn: 0,
+  tick: 0,
+  flash: 0,
+};
+
+const keys = {};
+window.addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; e.preventDefault(); });
+window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+// ─── PLAYER ──────────────────────────────────────────────────────────────────
+const player = { x: 290, y: 310, w: 20, h: 32, vx: 0, vy: 0, speed: 2.5, dead: false };
+
+// ─── BULLY WORDS ─────────────────────────────────────────────────────────────
+const bullyWords = [
+  'FAI SCHIFO!!', 'NERD!!!', 'SFIGATO!', 'BRUTTO!',
+  'LOSER!!', 'STUPIDO!', 'NESSUNO TI VUOLE!', 'CODARDO!',
+  'RIDICOLO!', 'VATTENE!', 'PATETICO!', "YOU'RE NOTHING!",
+  'GEEK!', 'WEAK!', 'DORK!!!', 'FREAK!!',
+];
+
+// ─── PIXEL ART: DEXTER (NERD PLAYER) ─────────────────────────────────────────
+function drawPlayer(x, y, jumping) {
+  let dy = jumping;
+  // shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(x + 2, y + 32, 16, 4);
+  // shoes
+  px(x+1, y+28+dy, 6, 4, '#332200');
+  px(x+13, y+28+dy, 6, 4, '#332200');
+  // pants
+  px(x+3, y+20+dy, 14, 10, '#2244aa');
+  px(x+4, y+20+dy, 4, 10, '#1133aa');
+  px(x+12, y+20+dy, 4, 10, '#1133aa');
+  // shirt (white with pocket protector)
+  px(x+3, y+11+dy, 14, 10, '#eeeeff');
+  px(x+4, y+11+dy, 12, 8, '#ffffff');
+  // pocket protector
+  px(x+5, y+12+dy, 5, 7, '#ccccff');
+  px(x+6, y+13+dy, 1, 5, '#ff2222'); // red pen
+  px(x+8, y+13+dy, 1, 5, '#2222ff'); // blue pen
+  px(x+10, y+13+dy, 1, 5, '#222222'); // black pen
+  // arms
+  px(x+0, y+11+dy, 3, 8, '#ffcc99'); // left arm
+  px(x+17, y+11+dy, 3, 8, '#ffcc99'); // right arm
+  // hands
+  px(x-1, y+18+dy, 4, 4, '#ffcc99');
+  px(x+17, y+18+dy, 4, 4, '#ffcc99');
+  // neck
+  px(x+8, y+8+dy, 4, 4, '#ffcc99');
+  // head
+  px(x+3, y+0+dy, 14, 10, '#ffcc99');
+  // hair (messy nerd hair)
+  px(x+3, y+0+dy, 14, 3, '#331100');
+  px(x+3, y+0+dy, 3, 5, '#331100');
+  px(x+14, y+0+dy, 3, 5, '#331100');
+  px(x+7, y+0+dy, 2, 2, '#331100');
+  px(x+11, y+0+dy, 2, 2, '#331100');
+  // glasses
+  px(x+4, y+4+dy, 5, 4, '#aaddff');
+  px(x+11, y+4+dy, 5, 4, '#aaddff');
+  px(x+4, y+4+dy, 5, 1, '#334455');
+  px(x+4, y+7+dy, 5, 1, '#334455');
+  px(x+4, y+4+dy, 1, 4, '#334455');
+  px(x+8, y+4+dy, 1, 4, '#334455');
+  px(x+11, y+4+dy, 5, 1, '#334455');
+  px(x+11, y+7+dy, 5, 1, '#334455');
+  px(x+11, y+4+dy, 1, 4, '#334455');
+  px(x+15, y+4+dy, 1, 4, '#334455');
+  px(x+9, y+5+dy, 2, 2, '#334455'); // nose bridge
+  // eyes (scared look)
+  px(x+5, y+5+dy, 3, 2, '#ffffff');
+  px(x+12, y+5+dy, 3, 2, '#ffffff');
+  px(x+6, y+5+dy, 2, 2, '#003399');
+  px(x+13, y+5+dy, 2, 2, '#003399');
+  // mouth (worried)
+  px(x+6, y+8+dy, 1, 1, '#cc8866');
+  px(x+7, y+9+dy, 2, 1, '#cc8866');
+  px(x+9, y+8+dy, 1, 1, '#cc8866');
+  // ears
+  px(x+2, y+3+dy, 2, 4, '#ffbb88');
+  px(x+16, y+3+dy, 2, 4, '#ffbb88');
+  // backpack
+  px(x+17, y+10+dy, 4, 12, '#884422');
+  px(x+18, y+11+dy, 2, 8, '#aa5533');
+  px(x+18, y+15+dy, 2, 2, '#ffaa44');
+}
+
+// ─── PIXEL ART: BULLY ────────────────────────────────────────────────────────
+function drawBully(x, y, variant) {
+  // Shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(x+2, y+34, 18, 4);
+  // Sneakers
+  const shoeC = variant === 0 ? '#cc2200' : variant === 1 ? '#222222' : '#1a1a6e';
+  px(x+1, y+30, 7, 4, shoeC);
+  px(x+14, y+30, 7, 4, shoeC);
+  px(x+1, y+30, 7, 2, '#ffffff'); // stripe
+  px(x+14, y+30, 7, 2, '#ffffff');
+  // Jeans (sagging)
+  const jeansC = variant === 1 ? '#1a1a1a' : '#223399';
+  px(x+3, y+20, 16, 12, jeansC);
+  px(x+3, y+20, 7, 12, '#111177'); // left leg shade
+  px(x+3, y+28, 16, 2, '#334'); // belt area
+  // Tank top / jersey
+  const shirtC = variant === 0 ? '#cc2200' : variant === 1 ? '#1a1a1a' : '#aa1155';
+  px(x+3, y+10, 16, 12, shirtC);
+  // number on shirt
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 8px monospace';
+  ctx.fillText(variant===0?'66':variant===1?'13':'99', x+7, y+20);
+  // muscular arms
+  px(x+0, y+10, 4, 10, '#dd9966');
+  px(x+18, y+10, 4, 10, '#dd9966');
+  px(x-1, y+18, 5, 5, '#cc8855');
+  px(x+18, y+18, 5, 5, '#cc8855');
+  // Neck thick
+  px(x+8, y+6, 6, 5, '#dd9966');
+  // Head
+  const headC = variant === 0 ? '#ddaa77' : variant === 1 ? '#cc9966' : '#cc8855';
+  px(x+3, y+0, 16, 8, headC);
+  // Buzz cut / mohawk
+  const hairC = variant === 0 ? '#1a0a00' : variant === 1 ? '#eeee00' : '#cc2200';
+  if (variant === 1) {
+    // mohawk
+    px(x+8, y-4, 6, 6, hairC);
+    px(x+9, y-6, 4, 4, hairC);
+  } else {
+    px(x+3, y+0, 16, 2, hairC);
+    px(x+3, y+0, 2, 4, hairC);
+    px(x+17, y+0, 2, 4, hairC);
+  }
+  // Angry eyes
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(x+5, y+2, 4, 3);
+  ctx.fillRect(x+13, y+2, 4, 3);
+  ctx.fillStyle = '#cc2200';
+  ctx.fillRect(x+6, y+3, 2, 2);
+  ctx.fillRect(x+14, y+3, 2, 2);
+  // eyebrows angry
+  ctx.fillStyle = hairC === '#eeee00' ? '#1a0a00' : hairC;
+  ctx.fillRect(x+5, y+1, 4, 1);
+  ctx.fillRect(x+13, y+1, 4, 1);
+  ctx.fillRect(x+5, y+1, 1, 2);
+  ctx.fillRect(x+16, y+1, 1, 2);
+  // mouth (smirk)
+  ctx.fillStyle = '#994422';
+  ctx.fillRect(x+6, y+5, 6, 2);
+  ctx.fillRect(x+11, y+4, 2, 1);
+  // Ears
+  px(x+2, y+2, 2, 3, headC);
+  px(x+18, y+2, 2, 3, headC);
+  // chain necklace
+  ctx.fillStyle = '#ddcc00';
+  ctx.fillRect(x+5, y+10, 12, 1);
+  ctx.fillRect(x+8, y+11, 6, 2);
+}
+
+// ─── PIXEL ART: BULLET WORD ───────────────────────────────────────────────────
+function drawBullet(b) {
+  // background box
+  ctx.fillStyle = '#220000';
+  ctx.fillRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4);
+  ctx.fillStyle = '#ff2222';
+  ctx.fillRect(b.x, b.y, b.w, b.h);
+  ctx.fillStyle = '#ff8888';
+  ctx.fillRect(b.x, b.y, b.w, 2);
+  ctx.fillStyle = '#cc0000';
+  ctx.fillRect(b.x, b.y + b.h - 2, b.w, 2);
+  // Text
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 8px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(b.word, b.x + b.w / 2, b.y + b.h - 3);
+  // pixel art border
+  ctx.fillStyle = '#ff0000';
+  ctx.fillRect(b.x - 3, b.y - 3, b.w + 6, 2);
+  ctx.fillRect(b.x - 3, b.y + b.h + 1, b.w + 6, 2);
+  ctx.fillRect(b.x - 3, b.y - 3, 2, b.h + 6);
+  ctx.fillRect(b.x + b.w + 1, b.y - 3, 2, b.h + 6);
+}
+
+// ─── SPAWN BULLY ─────────────────────────────────────────────────────────────
+function spawnBully() {
+  const variant = Math.floor(Math.random() * 3);
+  state.bullies.push({
+    x: 40 + Math.random() * 520,
+    y: -40,
+    variant,
+    shootTimer: 60 + Math.floor(Math.random() * 60),
+  });
+}
+
+// ─── SPAWN BULLET ────────────────────────────────────────────────────────────
+function spawnBullet(bully) {
+  const word = bullyWords[Math.floor(Math.random() * bullyWords.length)];
+  ctx.font = 'bold 8px monospace';
+  const tw = ctx.measureText(word).width;
+  const w = Math.max(tw + 8, 60);
+  // Aim toward player
+  const bx = bully.x + 10;
+  const by = bully.y + 20;
+  const dx = (player.x + player.w / 2) - bx;
+  const dy = (player.y + player.h / 2) - by;
+  const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+  const spd = 1.8 + state.speedTier * 0.3;
+  state.bullets.push({
+    x: bx - w / 2,
+    y: by,
+    w: w,
+    h: 14,
+    word,
+    vx: (dx / dist) * spd,
+    vy: (dy / dist) * spd,
+    speed: spd,
+  });
+}
+
+// ─── COLLISION ───────────────────────────────────────────────────────────────
+function rectsOverlap(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x &&
+         a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+// ─── UPDATE ──────────────────────────────────────────────────────────────────
+let lastTime = 0;
+function update(ts) {
+  const dt = Math.min((ts - lastTime) / 16.67, 3);
+  lastTime = ts;
+  state.tick += dt;
+
+  if (state.phase === 'death') {
+    state.deathAlpha = Math.min(1, state.deathAlpha + 0.02 * dt);
+    requestAnimationFrame(update);
+    draw();
+    return;
+  }
+
+  if (state.phase === 'hit') {
+    state.hitTimer -= dt;
+    if (state.hitTimer <= 0) state.phase = 'play';
+  }
+
+  // Speed increase every 15 seconds
+  const secPassed = Math.floor(state.tick / 60);
+  const newTier = Math.min(Math.floor(secPassed / 15), 6);
+  if (newTier > state.speedTier) {
+    state.speedTier = newTier;
+  }
+
+  // Score every 15 sec
+  const scoreCheck = Math.floor(state.tick / (15 * 60));
+  state.score = scoreCheck * 10 + Math.floor(state.tick / 60);
+
+  // Player movement
+  if (state.phase === 'play') {
+    let spd = player.speed + state.speedTier * 0.1;
+    player.vx = 0;
+    player.vy = 0;
+    if (keys['a'] || keys['arrowleft'])  player.vx = -spd;
+    if (keys['d'] || keys['arrowright']) player.vx =  spd;
+    if (keys['w'] || keys['arrowup'])    player.vy = -spd;
+    if (keys['s'] || keys['arrowdown'])  player.vy =  spd;
+    player.x += player.vx * dt;
+    player.y += player.vy * dt;
+    player.x = Math.max(0, Math.min(600 - player.w, player.x));
+    player.y = Math.max(290, Math.min(400 - player.h, player.y));
+  }
+
+  // Jump animation on hit
+  if (state.jumpVY !== 0) {
+    state.jumpY += state.jumpVY * dt;
+    state.jumpVY += 0.5 * dt;
+    if (state.jumpY >= 0) { state.jumpY = 0; state.jumpVY = 0; }
+  }
+
+  // Spawn bullies
+  const bullyInterval = Math.max(120 - state.speedTier * 15, 50);
+  if (state.tick - state.lastBullySpawn > bullyInterval) {
+    spawnBully();
+    state.lastBullySpawn = state.tick;
+  }
+
+  // Update bullies - chase the player
+  for (let i = state.bullies.length - 1; i >= 0; i--) {
+    const b = state.bullies[i];
+    // Chase speed increases with tier, but bullies are slower than player
+    const chaseSpeed = (0.8 + state.speedTier * 0.15) * dt;
+    const dx = (player.x + player.w / 2) - (b.x + 11);
+    const dy = (player.y + player.h / 2) - (b.y + 18);
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist > 1) {
+      b.x += (dx / dist) * chaseSpeed;
+      b.y += (dy / dist) * chaseSpeed;
+    }
+    // Keep bullies in bounds
+    b.x = Math.max(-10, Math.min(580, b.x));
+    b.y = Math.max(-50, Math.min(350, b.y));
+    b.shootTimer -= dt;
+    if (b.shootTimer <= 0) {
+      spawnBullet(b);
+      b.shootTimer = 40 + Math.floor(Math.random() * 50);
+    }
+  }
+
+  // Update bullets
+  for (let i = state.bullets.length - 1; i >= 0; i--) {
+    const b = state.bullets[i];
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    if (b.y > 430 || b.x < -100 || b.x > 700) { state.bullets.splice(i, 1); continue; }
+
+    // collision with player
+    if (state.phase === 'play') {
+      const pbox = { x: player.x + 3, y: player.y + 2, w: player.w - 6, h: player.h - 4 };
+      const bbox = { x: b.x, y: b.y, w: b.w, h: b.h };
+      if (rectsOverlap(pbox, bbox)) {
+        state.bullets.splice(i, 1);
+        state.lives--;
+        state.flash = 20;
+        state.jumpVY = -6;
+        state.hitTimer = 60;
+        state.phase = 'hit';
+        if (state.lives <= 0) {
+          state.phase = 'death';
+          state.deathAlpha = 0;
+        }
+        break;
+      }
+    }
+  }
+
+  if (state.flash > 0) state.flash -= dt;
+
+  document.getElementById('scoreDisplay').textContent = 'SCORE: ' + state.score;
+  document.getElementById('livesDisplay').textContent = 'LIVES: ' + (state.lives >= 2 ? '██' : state.lives === 1 ? '█░' : '░░');
+
+  requestAnimationFrame(update);
+  draw();
+}
+
+// ─── DRAW ─────────────────────────────────────────────────────────────────────
+function draw() {
+  ctx.clearRect(0, 0, 600, 400);
+  drawBackground();
+
+  // Flash overlay on hit
+  if (state.flash > 0) {
+    ctx.fillStyle = `rgba(255,50,50,${Math.min(state.flash / 20, 0.4)})`;
+    ctx.fillRect(0, 0, 600, 400);
+  }
+
+  // Draw bullies
+  for (const b of state.bullies) {
+    drawBully(Math.floor(b.x), Math.floor(b.y), b.variant);
+  }
+
+  // Draw bullets
+  ctx.textAlign = 'center';
+  for (const b of state.bullets) {
+    drawBullet(b);
+  }
+
+  // Draw player (with jump offset)
+  const jOff = Math.floor(state.jumpY);
+  drawPlayer(Math.floor(player.x), Math.floor(player.y) + jOff, 0);
+
+  // ─ DEATH SCREEN ─
+  if (state.phase === 'death') {
+    ctx.fillStyle = `rgba(0,0,0,${state.deathAlpha})`;
+    ctx.fillRect(0, 0, 600, 400);
+    if (state.deathAlpha > 0.5) {
+      const a = Math.min((state.deathAlpha - 0.5) * 2, 1);
+      // Pixel glitch lines
+      ctx.fillStyle = `rgba(255,0,0,${a * 0.15})`;
+      for (let g = 0; g < 10; g++) {
+        ctx.fillRect(0, Math.random() * 400, 600, 2);
+      }
+      // DEATH text
+      ctx.globalAlpha = a;
+      ctx.fillStyle = '#ff0000';
+      ctx.font = 'bold 72px monospace';
+      ctx.textAlign = 'center';
+      ctx.shadowColor = '#ff0000';
+      ctx.shadowBlur = 20;
+      ctx.fillText('DEATH', 300, 200);
+      // pixel border on text
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = '#880000';
+      ctx.lineWidth = 3;
+      ctx.strokeText('DEATH', 300, 200);
+      // score
+      ctx.font = 'bold 16px monospace';
+      ctx.fillStyle = '#ffaaaa';
+      ctx.fillText('FINAL SCORE: ' + state.score, 300, 240);
+      ctx.font = '12px monospace';
+      ctx.fillStyle = '#ff6666';
+      ctx.fillText('PRESS F5 TO RETRY', 300, 270);
+      ctx.globalAlpha = 1;
+      ctx.shadowBlur = 0;
+    }
+  }
+
+  // ─ HIT PHASE dim ─
+  if (state.phase === 'hit' && state.hitTimer > 40) {
+    const f = (state.hitTimer - 40) / 20;
+    ctx.fillStyle = `rgba(255,100,0,${f * 0.3})`;
+    ctx.fillRect(0, 0, 600, 400);
+  }
+}
+
+spawnBully();
+spawnBully();
+requestAnimationFrame(ts => { lastTime = ts; requestAnimationFrame(update); });
+</script>
+</body>
+</html>
