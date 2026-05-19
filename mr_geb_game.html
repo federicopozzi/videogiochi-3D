@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MR. GEB - Salva l'Oceano</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#030d1a;display:flex;align-items:center;justify-content:center;min-height:100vh;font-family:sans-serif}
+#wrap{position:relative;width:680px;height:480px;user-select:none}
+canvas{display:block;width:100%;height:100%;border-radius:14px}
+.overlay{position:absolute;top:0;left:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:14px;z-index:10}
+.panel{background:rgba(4,20,50,0.93);border:1px solid rgba(100,180,255,0.25);border-radius:16px;padding:28px 36px;text-align:center;max-width:340px}
+.panel h1{color:#fff;font-size:26px;font-weight:700;letter-spacing:1px;margin-bottom:4px}
+.panel .sub{color:#7ec8e3;font-size:13px;margin-bottom:20px}
+.panel .hint{color:#aec6d6;font-size:12px;line-height:1.9;margin-bottom:22px}
+.panel .hint b{color:#fff}
+.panel .taunt{color:#ffd700;font-size:15px;font-weight:700;margin:14px 0 20px;letter-spacing:.3px;line-height:1.5}
+.gbtn{background:linear-gradient(135deg,#1a6fff,#0a3fa0);color:#fff;border:none;border-radius:10px;padding:12px 38px;font-size:15px;font-weight:700;cursor:pointer;letter-spacing:.5px}
+.gbtn:hover{opacity:.88}
+#score-display{position:absolute;top:12px;left:12px;z-index:5;pointer-events:none}
+#lives-display{position:absolute;top:12px;right:12px;z-index:5;pointer-events:none;text-align:right}
+#level-display{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:5;pointer-events:none}
+.hud-pill{background:rgba(4,20,50,0.78);border:1px solid rgba(100,180,255,0.2);border-radius:20px;padding:5px 14px;color:#fff;font-size:13px;font-weight:600;white-space:nowrap}
+.hud-pill span{color:#7ec8e3;font-weight:400;font-size:11px;margin-right:4px}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="gc" width="680" height="480"></canvas>
+  <div id="score-display"><div class="hud-pill"><span>PUNTI</span><span id="sc">0</span></div></div>
+  <div id="level-display"><div class="hud-pill"><span>LV</span><span id="lv">1</span></div></div>
+  <div id="lives-display"><div class="hud-pill" id="hrt"></div></div>
+
+  <div class="overlay" id="startScr">
+    <div class="panel">
+      <div style="font-size:44px;margin-bottom:8px">⛵</div>
+      <h1>MR. GEB</h1>
+      <div class="sub">Salva l'oceano dalla plastica!</div>
+      <div class="hint">
+        <b>A / D</b> — sposta la barca<br>
+        <b>W / S</b> — avanza / indietreggia<br>
+        🪝 Raccogli plastica col gancio → +1 pt<br>
+        ☁️ Schiva quella che cade dal cielo<br>
+        ❤️ 4 vite — ogni 20s la velocità aumenta
+      </div>
+      <button class="gbtn" onclick="startGame()">INIZIA IL GIOCO</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="overScr" style="display:none">
+    <div class="panel">
+      <div style="font-size:44px;margin-bottom:8px">💀</div>
+      <h1>GAME OVER</h1>
+      <div class="sub">L'oceano ha vinto questa volta…</div>
+      <div style="font-size:40px;font-weight:700;color:#ffd700;margin:12px 0 4px" id="finalSc">0</div>
+      <div style="font-size:12px;color:#7ec8e3;margin-bottom:4px">punti raccolti</div>
+      <div class="taunt">😔 Peccato che non sei un gabrielista</div>
+      <button class="gbtn" onclick="startGame()">RIGIOCA</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const cv = document.getElementById('gc');
+const cx = cv.getContext('2d');
+const W = 680, H = 480;
+cv.width = W; cv.height = H;
+
+const EMOJI_PLASTICS = ['🧴','🛍️','🧃','🍶','🥤','🧹','🪣'];
+const STARS = Array.from({length:60},()=>({
+  x:Math.random()*W,
+  y:Math.random()*H*0.38,
+  r:Math.random()*1.4+0.4,
+  a:0.3+Math.random()*0.7
+}));
+
+let boat,hook,floaters,fallers,lives,score,running,elapsed,lastTs,speedMult,invTimer,particles,clouds,waveOff,lastFall,fallDelay;
+
+function initGame(){
+  boat={x:W/2-38,y:H-130,w:76,h:44};
+  hook={x:W/2,y:boat.y-18,ox:0};
+  floaters=[];fallers=[];particles=[];
+  lives=4;score=0;elapsed=0;speedMult=1;invTimer=0;waveOff=0;lastFall=0;fallDelay=2200;
+  clouds=[
+    {x:80,y:52,w:110,spd:0.22},
+    {x:420,y:38,w:90,spd:0.18},
+    {x:580,y:60,w:80,spd:0.14}
+  ];
+  for(let i=0;i<7;i++) spawnFloater();
+  updateHUD();
+}
+
+function spawnFloater(){
+  floaters.push({
+    x:40+Math.random()*(W-80),
+    y:H-155+Math.random()*25,
+    em:EMOJI_PLASTICS[Math.floor(Math.random()*EMOJI_PLASTICS.length)],
+    bob:Math.random()*Math.PI*2
+  });
+}
+
+function spawnFaller(){
+  const count = 1 + Math.floor(speedMult * 0.8);
+  for(let i=0;i<count;i++){
+    fallers.push({
+      x:40+Math.random()*(W-80),
+      y:-22-i*18,
+      em:EMOJI_PLASTICS[Math.floor(Math.random()*EMOJI_PLASTICS.length)],
+      vy:(1.8+Math.random()*1.2)*speedMult,
+      rot:Math.random()*6,
+      rotV:(Math.random()-0.5)*0.12
+    });
+  }
+}
+
+function startGame(){
+  document.getElementById('startScr').style.display='none';
+  document.getElementById('overScr').style.display='none';
+  initGame();
+  running=true;
+  lastTs=performance.now();
+  requestAnimationFrame(loop);
+}
+
+const keys={};
+document.addEventListener('keydown',e=>{
+  keys[e.key.toLowerCase()]=true;
+  if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(e.key.toLowerCase()))
+    e.preventDefault();
+});
+document.addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;});
+
+function loop(ts){
+  if(!running)return;
+  const dt=Math.min(ts-lastTs,50);
+  lastTs=ts;
+  elapsed+=dt;
+  speedMult=1+Math.floor(elapsed/20000)*0.4;
+  fallDelay=Math.max(600,2200-Math.floor(elapsed/20000)*350);
+  if(invTimer>0)invTimer-=dt;
+  update(dt,ts);
+  render(ts);
+  requestAnimationFrame(loop);
+}
+
+function update(dt,ts){
+  const spd=5.5;
+  if(keys['a']||keys['arrowleft']){boat.x-=spd*2.2;hook.ox=Math.max(hook.ox-5,-130);}
+  else if(keys['d']||keys['arrowright']){boat.x+=spd*2.2;hook.ox=Math.min(hook.ox+5,130);}
+  else hook.ox*=0.88;
+  if(keys['w']||keys['arrowup'])boat.y-=spd*0.65;
+  if(keys['s']||keys['arrowdown'])boat.y+=spd*0.65;
+  boat.x=Math.max(0,Math.min(W-boat.w,boat.x));
+  boat.y=Math.max(H-210,Math.min(H-100,boat.y));
+
+  const bcx=boat.x+boat.w/2;
+  hook.x=bcx+hook.ox;
+  hook.y=boat.y-14;
+
+  for(let c of clouds){
+    c.x+=c.spd;
+    if(c.x>W+c.w+60)c.x=-(c.w+60);
+  }
+  waveOff+=0.008;
+
+  if(ts-lastFall>fallDelay){lastFall=ts;spawnFaller();}
+
+  fallers=fallers.filter(f=>{
+    f.y+=f.vy*1.6;
+    f.rot+=f.rotV;
+    if(f.y>H+30)return false;
+    if(invTimer<=0){
+      const bx=boat.x,by=boat.y,bw=boat.w,bh=boat.h;
+      if(f.x>bx-10&&f.x<bx+bw+10&&f.y>by-10&&f.y<by+bh+16){
+        lives--;invTimer=2200;
+        burst(f.x,f.y,'#ff6b6b');
+        updateHUD();
+        if(lives<=0){endGame();}
+        return false;
+      }
+    }
+    return true;
+  });
+
+  floaters=floaters.filter(f=>{
+    f.bob+=0.04;
+    if(Math.abs(hook.x-f.x)<22&&Math.abs(hook.y-f.y)<22){
+      score++;
+      burst(f.x,f.y,'#7ec8e3');
+      updateHUD();
+      setTimeout(spawnFloater,400);
+      return false;
+    }
+    return true;
+  });
+
+  particles=particles.filter(p=>{
+    p.x+=p.vx;p.y+=p.vy;p.vy+=0.12;p.life-=dt;p.a=Math.max(0,p.life/400);
+    return p.life>0;
+  });
+}
+
+function burst(x,y,col){
+  for(let i=0;i<14;i++){
+    const a=Math.random()*Math.PI*2;
+    const spd=1.5+Math.random()*3;
+    particles.push({x,y,vx:Math.cos(a)*spd,vy:Math.sin(a)*spd-2,life:400,a:1,col,r:2+Math.random()*3});
+  }
+}
+
+function endGame(){
+  running=false;
+  document.getElementById('finalSc').textContent=score;
+  document.getElementById('overScr').style.display='flex';
+}
+
+function updateHUD(){
+  document.getElementById('sc').textContent=score;
+  document.getElementById('lv').textContent=Math.floor(elapsed/20000)+1;
+  let h='';
+  for(let i=0;i<4;i++)h+=i<lives?'❤️':'🖤';
+  document.getElementById('hrt').innerHTML=h;
+}
+
+function render(ts){
+  cx.clearRect(0,0,W,H);
+  drawSky();
+  drawStars(ts);
+  drawClouds();
+  drawOcean();
+  drawFloaters(ts);
+  drawFallers();
+  drawParticles();
+  drawBoat(ts);
+  drawRope(ts);
+  drawHook(ts);
+}
+
+function drawSky(){
+  cx.fillStyle='#061830';
+  cx.fillRect(0,0,W,H*0.52);
+  cx.fillStyle='#082244';
+  cx.fillRect(0,H*0.38,W,H*0.18);
+}
+
+function drawStars(ts){
+  for(let s of STARS){
+    const tw=Math.sin(ts/1200+s.x)*0.35+0.65;
+    cx.globalAlpha=s.a*tw;
+    cx.fillStyle='#ffffff';
+    cx.beginPath();
+    cx.arc(s.x,s.y,s.r,0,Math.PI*2);
+    cx.fill();
+  }
+  cx.globalAlpha=1;
+}
+
+function drawClouds(){
+  for(let c of clouds){
+    cx.globalAlpha=0.82;
+    drawCloud(c.x,c.y,c.w);
+    cx.globalAlpha=1;
+  }
+}
+
+function drawCloud(x,y,w){
+  cx.fillStyle='#c5d8ee';
+  const h=w*0.38;
+  cx.beginPath();cx.ellipse(x,y,w/2,h,0,0,Math.PI*2);cx.fill();
+  cx.beginPath();cx.ellipse(x-w*0.28,y+h*0.2,w*0.3,h*0.75,0,0,Math.PI*2);cx.fill();
+  cx.beginPath();cx.ellipse(x+w*0.28,y+h*0.2,w*0.28,h*0.7,0,0,Math.PI*2);cx.fill();
+  cx.fillStyle='rgba(120,160,200,0.25)';
+  cx.beginPath();cx.ellipse(x,y,w/2-4,h-4,0,0,Math.PI*2);cx.fill();
+}
+
+function drawOcean(){
+  const waterTop=H-160;
+  cx.fillStyle='#093d7a';
+  cx.fillRect(0,waterTop,W,H-waterTop);
+  for(let layer=0;layer<4;layer++){
+    const yy=waterTop+layer*28;
+    const amp=5-layer;
+    cx.strokeStyle=`rgba(100,180,255,${0.18-layer*0.04})`;
+    cx.lineWidth=1.5-layer*0.25;
+    cx.beginPath();
+    for(let x=0;x<=W;x+=4){
+      const y=yy+Math.sin((x/80)+waveOff+layer*1.1)*amp;
+      x===0?cx.moveTo(x,y):cx.lineTo(x,y);
+    }
+    cx.stroke();
+  }
+  cx.fillStyle='rgba(6,40,100,0.55)';
+  cx.fillRect(0,waterTop+90,W,H-waterTop-90);
+}
+
+function drawFloaters(ts){
+  for(let f of floaters){
+    const by=f.y+Math.sin(f.bob)*4;
+    cx.save();cx.translate(f.x,by);
+    cx.font='22px serif';cx.textAlign='center';cx.textBaseline='middle';
+    cx.fillText(f.em,0,0);
+    cx.restore();
+  }
+}
+
+function drawFallers(){
+  for(let f of fallers){
+    cx.save();cx.translate(f.x,f.y);cx.rotate(f.rot);
+    cx.font='22px serif';cx.textAlign='center';cx.textBaseline='middle';
+    cx.fillText(f.em,0,0);
+    cx.restore();
+  }
+}
+
+function drawParticles(){
+  for(let p of particles){
+    cx.globalAlpha=p.a;cx.fillStyle=p.col;
+    cx.beginPath();cx.arc(p.x,p.y,p.r,0,Math.PI*2);cx.fill();
+  }
+  cx.globalAlpha=1;
+}
+
+function drawBoat(ts){
+  const bx=boat.x,by=boat.y,bw=boat.w,bh=boat.h;
+  const bob=Math.sin(ts/500)*2.2;
+  const inv=invTimer>0&&Math.floor(ts/90)%2===0;
+  if(inv)cx.globalAlpha=0.35;
+  cx.save();cx.translate(0,bob);
+
+  cx.fillStyle='#3a2010';
+  cx.beginPath();
+  cx.moveTo(bx+6,by+bh*0.55);
+  cx.lineTo(bx-12,by+bh+6);
+  cx.quadraticCurveTo(bx+bw/2,by+bh+16,bx+bw+12,by+bh+6);
+  cx.lineTo(bx+bw-6,by+bh*0.55);
+  cx.closePath();cx.fill();
+
+  cx.fillStyle='#7a4828';
+  cx.beginPath();cx.roundRect(bx,by,bw,bh*0.58,4);cx.fill();
+
+  cx.fillStyle='#b05a2a';
+  cx.beginPath();cx.roundRect(bx+3,by+3,bw-6,bh*0.52,3);cx.fill();
+
+  cx.strokeStyle='rgba(255,200,130,0.18)';cx.lineWidth=1;
+  for(let i=1;i<4;i++){
+    cx.beginPath();cx.moveTo(bx+i*(bw/4),by+2);cx.lineTo(bx+i*(bw/4),by+bh*0.56);cx.stroke();
+  }
+
+  const mx=bx+bw/2;
+  cx.strokeStyle='#4a2e14';cx.lineWidth=3;
+  cx.beginPath();cx.moveTo(mx,by);cx.lineTo(mx,by-52);cx.stroke();
+
+  cx.fillStyle='#d63031';
+  cx.beginPath();cx.moveTo(mx,by-52);cx.lineTo(mx+28,by-36);cx.lineTo(mx,by-18);cx.closePath();cx.fill();
+  cx.strokeStyle='rgba(255,120,100,0.4)';cx.lineWidth=0.5;cx.stroke();
+
+  cx.font='20px serif';cx.textAlign='center';cx.textBaseline='middle';
+  cx.fillText('🕴️',mx,by-4);
+
+  cx.strokeStyle='rgba(100,180,255,0.18)';cx.lineWidth=1.5;
+  cx.beginPath();cx.ellipse(bx+bw/2,by+bh+10,bw/2+8,6,0,0,Math.PI*2);cx.stroke();
+
+  cx.restore();cx.globalAlpha=1;
+}
+
+function drawRope(ts){
+  const bob=Math.sin(ts/500)*2.2;
+  const bcx=boat.x+boat.w/2;
+  const by=boat.y+bob;
+  cx.strokeStyle='rgba(220,200,160,0.6)';cx.lineWidth=1.2;
+  cx.setLineDash([4,3]);
+  cx.beginPath();cx.moveTo(bcx,by-14);
+  const mx=(bcx+hook.x)/2+(hook.ox*0.15);
+  cx.quadraticCurveTo(mx,by-30,hook.x,hook.y+bob);
+  cx.stroke();cx.setLineDash([]);
+}
+
+function drawHook(ts){
+  const bob=Math.sin(ts/500)*2.2;
+  const hx=hook.x,hy=hook.y+bob;
+  cx.strokeStyle='#b0c4de';cx.lineWidth=2.2;
+  cx.beginPath();cx.arc(hx,hy-6,8,0,Math.PI*2);cx.stroke();
+  cx.beginPath();
+  cx.moveTo(hx,hy+2);
+  cx.bezierCurveTo(hx-7,hy+9,hx-8,hy+18,hx-2,hy+18);
+  cx.strokeStyle='#90aece';cx.stroke();
+  cx.beginPath();
+  cx.moveTo(hx,hy+2);
+  cx.bezierCurveTo(hx+7,hy+9,hx+8,hy+18,hx+2,hy+18);
+  cx.stroke();
+  cx.fillStyle='rgba(176,196,222,0.25)';
+  cx.beginPath();cx.arc(hx,hy,14,0,Math.PI*2);cx.fill();
+}
+</script>
+</body>
+</html>

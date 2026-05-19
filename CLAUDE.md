@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-A collection of three standalone HTML5 canvas games for educational use, focused on digital wellness and anti-bullying themes. Created by Immaginazione e Lavoro. UI text is in Italian.
+A collection of four standalone HTML5 canvas games for educational use, focused on digital wellness, anti-bullying, and environmental themes. Created by Immaginazione e Lavoro. UI text is in Italian.
 
 ## Running the Games
 
@@ -16,6 +16,7 @@ No build step, no server, no dependencies. Open `index.html` in a browser to acc
 | Escape The Screen | `escape-the-screen.html` | SPACE/Arrow to fly, SPACE to start/restart |
 | Offline Rebellion | `offline-rebellion.html` | WASD to move, SPACE to attack, ENTER to start |
 | Schiva i Bulli | `schiva-i-bulli.html` | WASD to move, SPACE to attack, F5 to retry |
+| MR. GEB | `mr_geb_game.html` | A/D to move boat, W/S advance/retreat, hook collects plastic |
 
 ## Architecture
 
@@ -38,6 +39,8 @@ Each game is a **single self-contained HTML file** with all CSS and JavaScript i
 **Offline Rebellion** — Top-down movement through a scrolling forest. Dodge/attack 7 aliens with zigzag AI. Win by reaching the right-edge META line within 3 minutes.
 
 **Schiva i Bulli** — Top-down school corridor. Bullies spawn and chase the player, shooting Italian/English insult "bullets". Difficulty escalates every 15 seconds.
+
+**MR. GEB** — Top-down ocean scene (680×480). Player steers a boat to collect floating plastic with a hook (+1 pt each) while dodging debris falling from the sky. 4 lives; speed increases every 20s.
 
 ### index.html — homepage
 

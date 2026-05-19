@@ -17,6 +17,8 @@
       --mag:      #e040fb;
       --cyan:     #00e5ff;
       --red:      #ff1744;
+      --ocean:    #0096c7;
+      --ocean-l:  #48cae4;
       --gray:     #37474f;
       --white:    #e8f4f8;
       --dirt:     #7a4420;
@@ -184,7 +186,7 @@
       display:grid;
       grid-template-columns:repeat(auto-fit,minmax(280px,1fr));
       gap:28px;
-      max-width:1080px;
+      max-width:1400px;
       margin:32px auto 0;
       padding:0 24px 64px;
     }
@@ -215,6 +217,11 @@
       box-shadow:0 10px 36px rgba(224,64,251,.4), inset 0 0 24px rgba(224,64,251,.06);
       transform:translateY(-7px) scale(1.015);
     }
+    .card:nth-child(4):is(:hover,:focus-visible) {
+      border-color:var(--ocean-l);
+      box-shadow:0 10px 36px rgba(0,150,199,.4), inset 0 0 24px rgba(0,150,199,.06);
+      transform:translateY(-7px) scale(1.015);
+    }
 
     .world-tag {
       position:absolute; top:-13px; left:14px;
@@ -235,9 +242,10 @@
       font-size:11px; line-height:1.5;
       margin-bottom:11px;
     }
-    .card:nth-child(1) .card-title { color:var(--green); text-shadow:1px 1px 0 var(--green-d); }
-    .card:nth-child(2) .card-title { color:var(--cyan);  text-shadow:1px 1px 0 #004060; }
-    .card:nth-child(3) .card-title { color:var(--mag);   text-shadow:1px 1px 0 #5a006a; }
+    .card:nth-child(1) .card-title { color:var(--green);   text-shadow:1px 1px 0 var(--green-d); }
+    .card:nth-child(2) .card-title { color:var(--cyan);    text-shadow:1px 1px 0 #004060; }
+    .card:nth-child(3) .card-title { color:var(--mag);     text-shadow:1px 1px 0 #5a006a; }
+    .card:nth-child(4) .card-title { color:var(--ocean-l); text-shadow:1px 1px 0 #002840; }
 
     .card-desc {
       font-size:6px; color:#8aacba;
@@ -261,12 +269,14 @@
       letter-spacing:2px;
       transition:background .13s, color .13s, transform .08s;
     }
-    .card:nth-child(1) .play-btn { color:var(--green); border-color:var(--green); }
-    .card:nth-child(2) .play-btn { color:var(--cyan);  border-color:var(--cyan); }
-    .card:nth-child(3) .play-btn { color:var(--mag);   border-color:var(--mag); }
-    .card:nth-child(1) .play-btn:hover { background:var(--green); color:#000; transform:scale(.97); }
-    .card:nth-child(2) .play-btn:hover { background:var(--cyan);  color:#000; transform:scale(.97); }
-    .card:nth-child(3) .play-btn:hover { background:var(--mag);   color:#000; transform:scale(.97); }
+    .card:nth-child(1) .play-btn { color:var(--green);   border-color:var(--green); }
+    .card:nth-child(2) .play-btn { color:var(--cyan);    border-color:var(--cyan); }
+    .card:nth-child(3) .play-btn { color:var(--mag);     border-color:var(--mag); }
+    .card:nth-child(4) .play-btn { color:var(--ocean-l); border-color:var(--ocean-l); }
+    .card:nth-child(1) .play-btn:hover { background:var(--green);   color:#000; transform:scale(.97); }
+    .card:nth-child(2) .play-btn:hover { background:var(--cyan);    color:#000; transform:scale(.97); }
+    .card:nth-child(3) .play-btn:hover { background:var(--mag);     color:#000; transform:scale(.97); }
+    .card:nth-child(4) .play-btn:hover { background:var(--ocean-l); color:#000; transform:scale(.97); }
 
     /* ─── ABOUT ─── */
     .about {
@@ -402,6 +412,21 @@
       </div>
     </a>
 
+    <!-- WORLD 4 -->
+    <a class="card" href="mr_geb_game.html">
+      <span class="world-tag">WORLD 4</span>
+      <canvas id="p4" width="320" height="150"></canvas>
+      <div class="card-body">
+        <h3 class="card-title">MR. GEB<br>SALVA L'OCEANO</h3>
+        <p class="card-desc">Guida la barca di MR. GEB e raccogli la plastica in mare col gancio. Schiva i rifiuti che cadono dal cielo e salva l'oceano!</p>
+        <div class="card-meta">
+          <span class="stars">★★★☆☆</span>
+          <span>A/D · W/S</span>
+        </div>
+        <button class="play-btn">▶ &nbsp;GIOCA</button>
+      </div>
+    </a>
+
   </div>
 </section>
 
@@ -411,10 +436,10 @@
 <section class="about" id="about">
   <h2>// IL PROGETTO</h2>
   <p>
-    Questi tre videogiochi sono stati creati dagli studenti della <strong>Classe 3D Informatica</strong> nell'ambito di un progetto didattico sull'<strong>Intelligenza Artificiale</strong>.
+    Questi quattro videogiochi sono stati creati dagli studenti della <strong>Classe 3D Informatica</strong> nell'ambito di un progetto didattico sull'<strong>Intelligenza Artificiale</strong>.
   </p>
   <p>
-    Ogni gioco è sviluppato interamente in <strong>HTML5 Canvas</strong>, senza librerie esterne, con l'assistenza di strumenti AI per la generazione e il debugging del codice. I temi scelti — <strong>dipendenza dai social</strong>, <strong>disconnessione digitale</strong> e <strong>bullismo scolastico</strong> — riflettono sfide reali del mondo digitale.
+    Ogni gioco è sviluppato interamente in <strong>HTML5 Canvas</strong>, senza librerie esterne, con l'assistenza di strumenti AI per la generazione e il debugging del codice. I temi scelti — <strong>dipendenza dai social</strong>, <strong>disconnessione digitale</strong>, <strong>bullismo scolastico</strong> e <strong>inquinamento degli oceani</strong> — riflettono sfide reali del mondo in cui viviamo.
   </p>
   <div class="ai-pill">✦ &nbsp;REALIZZATO CON INTELLIGENZA ARTIFICIALE&nbsp; ✦</div>
 </section>
@@ -841,6 +866,96 @@
 
     ctx.fillStyle='#ff6b9d'; ctx.font='7px monospace'; ctx.fillText('♥♥',6,14);
     ctx.fillStyle='#ffd740'; ctx.fillText('SCORE: '+score,W-90,14);
+
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+
+/* ════════════════════════════════
+   PREVIEW 4 – MR. GEB
+════════════════════════════════ */
+(()=>{
+  const cv=document.getElementById('p4');
+  if(!cv)return;
+  const ctx=cv.getContext('2d');
+  const W=cv.width,H=cv.height;
+
+  const WL=Math.floor(H*.53);
+  const debris=Array.from({length:5},(_,i)=>({
+    x:W*(.1+i*.19),
+    y:WL+9+Math.random()*16,
+    phase:Math.random()*Math.PI*2,
+    col:['#ff9f1c','#e63946','#06d6a0','#8338ec','#f72585'][i]
+  }));
+  const stars=Array.from({length:24},()=>({
+    x:Math.random()*W, y:Math.random()*(WL-8),
+    s:Math.random()<.65?1:2, t:Math.random()*Math.PI*2
+  }));
+  let t=0;
+
+  function draw(){
+    t++;
+    // sky
+    const sky=ctx.createLinearGradient(0,0,0,WL);
+    sky.addColorStop(0,'#030d1a'); sky.addColorStop(1,'#052040');
+    ctx.fillStyle=sky; ctx.fillRect(0,0,W,WL);
+    // ocean
+    const sea=ctx.createLinearGradient(0,WL,0,H);
+    sea.addColorStop(0,'#0096c7'); sea.addColorStop(1,'#023e8a');
+    ctx.fillStyle=sea; ctx.fillRect(0,WL,W,H-WL);
+
+    // stars
+    stars.forEach(s=>{
+      ctx.fillStyle=`rgba(255,255,255,${(.2+.8*Math.abs(Math.sin(t*.025+s.t))).toFixed(2)})`;
+      ctx.fillRect(s.x,s.y,s.s,s.s);
+    });
+
+    // waves
+    for(let w=0;w<3;w++){
+      ctx.strokeStyle=`rgba(72,202,228,${.18+w*.1})`; ctx.lineWidth=1.5;
+      ctx.beginPath();
+      for(let x=0;x<=W;x+=3){
+        const wy=WL+w*8+Math.sin((x+t*(1.1+w*.35))*.045)*3.5;
+        x===0?ctx.moveTo(x,wy):ctx.lineTo(x,wy);
+      }
+      ctx.stroke();
+    }
+
+    // floating debris
+    debris.forEach(d=>{
+      d.x-=.35; if(d.x<-12) d.x=W+12;
+      ctx.fillStyle=d.col;
+      ctx.globalAlpha=.8;
+      ctx.fillRect(d.x, d.y+Math.sin(t*.05+d.phase)*2, 9, 5);
+      ctx.globalAlpha=1;
+    });
+
+    // boat hull
+    const bx=W*.38+Math.sin(t*.025)*7;
+    const by=WL-10+Math.sin(t*.04)*2;
+    ctx.fillStyle='#5a2d0c';
+    ctx.beginPath();
+    ctx.moveTo(bx-22,by); ctx.lineTo(bx+22,by);
+    ctx.lineTo(bx+16,by+13); ctx.lineTo(bx-16,by+13);
+    ctx.closePath(); ctx.fill();
+    // mast
+    ctx.fillStyle='#7a3c0e'; ctx.fillRect(bx-1,by-30,2,30);
+    // sail
+    ctx.fillStyle='rgba(255,255,255,.88)';
+    ctx.beginPath();
+    ctx.moveTo(bx,by-2); ctx.lineTo(bx,by-28); ctx.lineTo(bx+19,by-2);
+    ctx.closePath(); ctx.fill();
+    // hook cable
+    ctx.strokeStyle='rgba(200,210,220,.55)'; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(bx+10,by+8); ctx.lineTo(bx+10,by+22); ctx.stroke();
+    ctx.beginPath(); ctx.arc(bx+10,by+22,3,0,Math.PI*2); ctx.stroke();
+
+    // HUD
+    ctx.fillStyle='#48cae4'; ctx.font='7px monospace';
+    ctx.fillText('♥♥♥♥',6,13);
+    ctx.fillStyle='#ffd740';
+    ctx.fillText('PT:'+(Math.floor(t/4)),W-54,13);
 
     requestAnimationFrame(draw);
   }
